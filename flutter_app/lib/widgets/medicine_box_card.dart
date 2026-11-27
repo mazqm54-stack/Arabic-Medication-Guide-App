@@ -46,12 +46,12 @@ class MedicineBoxCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _buildHeaderRow(context),
+                  _buildHeaderRow(context, isDark),
                   const SizedBox(height: 14),
-                  _buildMedicineTitle(),
+                  _buildMedicineTitle(isDark),
                   if (analysis.activeIngredient.trim().isNotEmpty) ...[
                     const SizedBox(height: 12),
-                    _buildActiveIngredientChip(),
+                    _buildActiveIngredientChip(isDark),
                   ],
                   const SizedBox(height: 18),
                   Divider(
@@ -60,22 +60,22 @@ class MedicineBoxCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 18),
                   if (analysis.uses.isNotEmpty) ...[
-                    _buildUsesSection(),
+                    _buildUsesSection(isDark),
                     const SizedBox(height: 18),
                   ],
                   if (analysis.howAndWhen.isNotEmpty) ...[
-                    _buildHowAndWhenSection(),
+                    _buildHowAndWhenSection(isDark),
                     const SizedBox(height: 18),
                   ],
                   if (analysis.warnings.isNotEmpty) ...[
-                    _buildWarningsSection(),
+                    _buildWarningsSection(isDark),
                     const SizedBox(height: 18),
                   ],
                   if (analysis.evidenceText.trim().isNotEmpty) ...[
-                    _buildEvidenceSection(),
+                    _buildEvidenceSection(isDark),
                     const SizedBox(height: 18),
                   ],
-                  _buildAdvisoryFooter(),
+                  _buildAdvisoryFooter(isDark),
                 ],
               ),
             ),
@@ -103,32 +103,35 @@ class MedicineBoxCard extends StatelessWidget {
   }
 
   /// Top badge and confidence rating row
-  Widget _buildHeaderRow(BuildContext context) {
+  Widget _buildHeaderRow(BuildContext context, bool isDark) {
+    final badgeBg = isDark ? const Color(0xFF0D3B40) : AppTheme.primaryContainer;
+    final badgeFg = isDark ? AppTheme.secondaryTeal : AppTheme.primaryTeal;
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: AppTheme.primaryContainer,
+            color: badgeBg,
             borderRadius: BorderRadius.circular(8),
           ),
-          child: const Row(
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 Icons.medication_rounded,
                 size: 16,
-                color: AppTheme.primaryTeal,
+                color: badgeFg,
               ),
-              SizedBox(width: 6),
+              const SizedBox(width: 6),
               Text(
                 'علبة دواء مؤكدة',
                 style: TextStyle(
                   fontFamily: AppTheme.fontFamily,
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.primaryTeal,
+                  color: badgeFg,
                 ),
               ),
             ],
@@ -162,7 +165,7 @@ class MedicineBoxCard extends StatelessWidget {
   }
 
   /// Arabic and English medicine names
-  Widget _buildMedicineTitle() {
+  Widget _buildMedicineTitle(bool isDark) {
     final arName = analysis.medicineNameAr.trim().isNotEmpty
         ? analysis.medicineNameAr
         : 'اسم الدواء غير محدد';
@@ -173,11 +176,11 @@ class MedicineBoxCard extends StatelessWidget {
       children: [
         Text(
           arName,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppTheme.fontFamily,
             fontSize: 22,
             fontWeight: FontWeight.bold,
-            color: AppTheme.textPrimary,
+            color: isDark ? Colors.white : AppTheme.textPrimary,
             height: 1.3,
           ),
         ),
@@ -185,11 +188,11 @@ class MedicineBoxCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             enName,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppTheme.fontFamily,
               fontSize: 15,
               fontWeight: FontWeight.w600,
-              color: AppTheme.textSecondary,
+              color: isDark ? const Color(0xFF94A3B8) : AppTheme.textSecondary,
               letterSpacing: 0.3,
             ),
           ),
@@ -199,31 +202,35 @@ class MedicineBoxCard extends StatelessWidget {
   }
 
   /// Active ingredient chip
-  Widget _buildActiveIngredientChip() {
+  Widget _buildActiveIngredientChip(bool isDark) {
+    final chipBg = isDark ? const Color(0xFF14301B) : const Color(0xFFF0FDF4);
+    final chipBorder = isDark ? const Color(0xFF22543D) : const Color(0xFFBBF7D0);
+    final chipFg = isDark ? const Color(0xFF86EFAC) : const Color(0xFF166534);
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFFF0FDF4),
+        color: chipBg,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFBBF7D0)),
+        border: Border.all(color: chipBorder),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
+          Icon(
             Icons.science_outlined,
             size: 18,
-            color: Color(0xFF166534),
+            color: chipFg,
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               'المادة الفعالة: ${analysis.activeIngredient}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTheme.fontFamily,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF166534),
+                color: chipFg,
                 height: 1.4,
               ),
             ),
@@ -234,13 +241,17 @@ class MedicineBoxCard extends StatelessWidget {
   }
 
   /// Uses / Indications section
-  Widget _buildUsesSection() {
+  Widget _buildUsesSection(bool isDark) {
+    final accentColor = isDark ? AppTheme.secondaryTeal : AppTheme.primaryTeal;
+    final bodyColor = isDark ? const Color(0xFFF1F5F9) : AppTheme.textPrimary;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionHeader(
+          isDark: isDark,
           icon: Icons.check_circle_outline_rounded,
-          iconColor: AppTheme.primaryTeal,
+          iconColor: accentColor,
           title: 'دواعي الاستعمال',
         ),
         const SizedBox(height: 10),
@@ -254,18 +265,18 @@ class MedicineBoxCard extends StatelessWidget {
                   margin: const EdgeInsets.only(top: 6, left: 10),
                   width: 6,
                   height: 6,
-                  decoration: const BoxDecoration(
-                    color: AppTheme.primaryTeal,
+                  decoration: BoxDecoration(
+                    color: accentColor,
                     shape: BoxShape.circle,
                   ),
                 ),
                 Expanded(
                   child: Text(
                     use,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTheme.fontFamily,
                       fontSize: 14,
-                      color: AppTheme.textPrimary,
+                      color: bodyColor,
                       height: 1.45,
                     ),
                   ),
@@ -278,8 +289,16 @@ class MedicineBoxCard extends StatelessWidget {
   }
 
   /// How and when to use section
-  Widget _buildHowAndWhenSection() {
+  Widget _buildHowAndWhenSection(bool isDark) {
     final isPrinted = analysis.usageSource == 'printed';
+    final accentColor = isDark ? AppTheme.secondaryTeal : AppTheme.primaryTeal;
+    final bodyColor = isDark ? const Color(0xFFF1F5F9) : AppTheme.textPrimary;
+    final badgeBg = isPrinted
+        ? (isDark ? const Color(0xFF0D3B40) : AppTheme.primaryContainer)
+        : (isDark ? const Color(0xFF381E08) : AppTheme.warningOrangeBackground);
+    final badgeFg = isPrinted
+        ? (isDark ? AppTheme.secondaryTeal : AppTheme.primaryTeal)
+        : (isDark ? const Color(0xFFFDBA74) : AppTheme.warningOrangeText);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -288,16 +307,15 @@ class MedicineBoxCard extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             _buildSectionHeader(
+              isDark: isDark,
               icon: Icons.schedule_rounded,
-              iconColor: AppTheme.primaryTeal,
+              iconColor: accentColor,
               title: 'طريقة ومواعيد الاستخدام',
             ),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: isPrinted
-                    ? AppTheme.primaryContainer
-                    : AppTheme.warningOrangeBackground,
+                color: badgeBg,
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
@@ -306,9 +324,7 @@ class MedicineBoxCard extends StatelessWidget {
                   fontFamily: AppTheme.fontFamily,
                   fontSize: 10,
                   fontWeight: FontWeight.bold,
-                  color: isPrinted
-                    ? AppTheme.primaryTeal
-                    : AppTheme.warningOrangeText,
+                  color: badgeFg,
                 ),
               ),
             ),
@@ -321,19 +337,19 @@ class MedicineBoxCard extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(
+                Icon(
                   Icons.arrow_left_rounded,
                   size: 20,
-                  color: AppTheme.primaryTeal,
+                  color: accentColor,
                 ),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
                     instruction,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTheme.fontFamily,
                       fontSize: 14,
-                      color: AppTheme.textPrimary,
+                      color: bodyColor,
                       height: 1.45,
                     ),
                   ),
@@ -346,32 +362,37 @@ class MedicineBoxCard extends StatelessWidget {
   }
 
   /// High-visibility warnings section with WCAG AA compliant contrast
-  Widget _buildWarningsSection() {
+  Widget _buildWarningsSection(bool isDark) {
+    final bg = isDark ? const Color(0xFF381E08) : AppTheme.warningOrangeBackground;
+    final border = isDark ? const Color(0xFF9A3412) : AppTheme.warningOrangeBorder;
+    final iconColor = isDark ? const Color(0xFFFB923C) : AppTheme.warningOrange;
+    final textColor = isDark ? const Color(0xFFFDBA74) : AppTheme.warningOrangeText;
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppTheme.warningOrangeBackground,
+        color: bg,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.warningOrangeBorder, width: 1.2),
+        border: Border.all(color: border, width: 1.2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
               Icon(
                 Icons.warning_amber_rounded,
-                color: AppTheme.warningOrange,
+                color: iconColor,
                 size: 20,
               ),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               Text(
                 'تحذيرات واحتياطات هامة',
                 style: TextStyle(
                   fontFamily: AppTheme.fontFamily,
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.warningOrangeText,
+                  color: textColor,
                 ),
               ),
             ],
@@ -387,19 +408,19 @@ class MedicineBoxCard extends StatelessWidget {
                   margin: const EdgeInsets.only(top: 6, left: 8),
                   width: 5,
                   height: 5,
-                  decoration: const BoxDecoration(
-                    color: AppTheme.warningOrangeText,
+                  decoration: BoxDecoration(
+                    color: textColor,
                     shape: BoxShape.circle,
                   ),
                 ),
                 Expanded(
                   child: Text(
                     warning,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTheme.fontFamily,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: AppTheme.warningOrangeText,
+                      color: textColor,
                       height: 1.4,
                     ),
                   ),
@@ -413,32 +434,37 @@ class MedicineBoxCard extends StatelessWidget {
   }
 
   /// Collapsible / expandable or subtle evidence text section
-  Widget _buildEvidenceSection() {
+  Widget _buildEvidenceSection(bool isDark) {
+    final bg = isDark ? const Color(0xFF282828) : AppTheme.backgroundLight;
+    final border = isDark ? const Color(0xFF334155) : AppTheme.dividerColor;
+    final labelColor = isDark ? const Color(0xFFCBD5E1) : AppTheme.textSecondary;
+    final bodyColor = isDark ? const Color(0xFF94A3B8) : AppTheme.textMuted;
+
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppTheme.backgroundLight,
+        color: bg,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.dividerColor),
+        border: Border.all(color: border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
               Icon(
                 Icons.document_scanner_outlined,
                 size: 16,
-                color: AppTheme.textSecondary,
+                color: labelColor,
               ),
-              SizedBox(width: 6),
+              const SizedBox(width: 6),
               Text(
                 'النص المقروء من العلبة للتحقق:',
                 style: TextStyle(
                   fontFamily: AppTheme.fontFamily,
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.textSecondary,
+                  color: labelColor,
                 ),
               ),
             ],
@@ -446,10 +472,10 @@ class MedicineBoxCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             analysis.evidenceText,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppTheme.fontFamily,
               fontSize: 12,
-              color: AppTheme.textMuted,
+              color: bodyColor,
               height: 1.4,
             ),
           ),
@@ -459,14 +485,14 @@ class MedicineBoxCard extends StatelessWidget {
   }
 
   /// Standard clinical safety footer
-  Widget _buildAdvisoryFooter() {
-    return const Center(
+  Widget _buildAdvisoryFooter(bool isDark) {
+    return Center(
       child: Text(
         'دليلي الدوائي أداة استرشادية ذكية ولا تغني عن استشارة الصيدلي أو الطبيب المعالج.',
         style: TextStyle(
           fontFamily: AppTheme.fontFamily,
           fontSize: 11,
-          color: AppTheme.textMuted,
+          color: isDark ? const Color(0xFF94A3B8) : AppTheme.textMuted,
           height: 1.4,
         ),
         textAlign: TextAlign.center,
@@ -475,6 +501,7 @@ class MedicineBoxCard extends StatelessWidget {
   }
 
   Widget _buildSectionHeader({
+    required bool isDark,
     required IconData icon,
     required Color iconColor,
     required String title,
@@ -485,11 +512,11 @@ class MedicineBoxCard extends StatelessWidget {
         const SizedBox(width: 8),
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppTheme.fontFamily,
             fontSize: 15,
             fontWeight: FontWeight.bold,
-            color: AppTheme.textPrimary,
+            color: isDark ? Colors.white : AppTheme.textPrimary,
           ),
         ),
       ],

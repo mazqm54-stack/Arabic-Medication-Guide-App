@@ -63,15 +63,23 @@ class _ArabicLoadingIndicatorState extends State<ArabicLoadingIndicator> {
   @override
   Widget build(BuildContext context) {
     final activeMessage = widget.initialMessage ?? _reassuranceMessages[_currentMessageIndex];
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final borderColor = isDark ? const Color(0xFF334155) : AppTheme.dividerColor;
+    final circleBg = isDark ? const Color(0xFF0D3B40) : AppTheme.primaryContainer;
+    final accentColor = isDark ? AppTheme.secondaryTeal : AppTheme.primaryTeal;
+    final primaryText = isDark ? Colors.white : AppTheme.textPrimary;
+    final secondaryText = isDark ? const Color(0xFF94A3B8) : AppTheme.textSecondary;
 
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Card(
         margin: EdgeInsets.zero,
         elevation: 2,
+        color: cardBg,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: AppTheme.dividerColor, width: 1),
+          side: BorderSide(color: borderColor, width: 1),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
@@ -86,17 +94,17 @@ class _ArabicLoadingIndicatorState extends State<ArabicLoadingIndicator> {
                   Container(
                     width: 72,
                     height: 72,
-                    decoration: const BoxDecoration(
-                      color: AppTheme.primaryContainer,
+                    decoration: BoxDecoration(
+                      color: circleBg,
                       shape: BoxShape.circle,
                     ),
                   ),
-                  const SizedBox(
+                  SizedBox(
                     width: 64,
                     height: 64,
                     child: CircularProgressIndicator(
                       strokeWidth: 4,
-                      valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primaryTeal),
+                      valueColor: AlwaysStoppedAnimation<Color>(accentColor),
                       backgroundColor: Colors.transparent,
                     ),
                   ),
@@ -105,7 +113,7 @@ class _ArabicLoadingIndicatorState extends State<ArabicLoadingIndicator> {
                         ? Icons.receipt_long_rounded
                         : Icons.medication_rounded,
                     size: 28,
-                    color: AppTheme.primaryTeal,
+                    color: accentColor,
                   ),
                 ],
               ),
@@ -130,11 +138,11 @@ class _ArabicLoadingIndicatorState extends State<ArabicLoadingIndicator> {
                   child: Text(
                     activeMessage,
                     key: ValueKey<String>(activeMessage),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTheme.fontFamily,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
-                      color: AppTheme.textPrimary,
+                      color: primaryText,
                       height: 1.4,
                     ),
                     textAlign: TextAlign.center,
@@ -143,12 +151,12 @@ class _ArabicLoadingIndicatorState extends State<ArabicLoadingIndicator> {
               ),
               const SizedBox(height: 10),
               // Friendly reassurance subtitle
-              const Text(
+              Text(
                 'يرجى الانتظار، نقرأ التفاصيل بعناية لضمان سلامتك.',
                 style: TextStyle(
                   fontFamily: AppTheme.fontFamily,
                   fontSize: 12,
-                  color: AppTheme.textSecondary,
+                  color: secondaryText,
                 ),
                 textAlign: TextAlign.center,
               ),

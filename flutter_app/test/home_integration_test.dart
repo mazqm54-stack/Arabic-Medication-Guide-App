@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -20,7 +21,13 @@ import 'package:dalili_app/widgets/retake_guidance_card.dart';
 class FakeApiService implements ApiService {
   MedicineBoxAnalysis? boxResponse;
   PrescriptionAnalysis? prescriptionResponse;
+  PrescriptionAnalysis? deepPrescriptionResponse;
+  Completer<PrescriptionAnalysis>? deepCompleter;
   Exception? errorToThrow;
+  Exception? deepErrorToThrow;
+  int boxCallCount = 0;
+  int rxCallCount = 0;
+  int deepCallCount = 0;
 
   @override
   String get baseUrl => 'https://fake.workers.dev';
@@ -55,6 +62,7 @@ class FakeApiService implements ApiService {
 
   @override
   Future<MedicineBoxAnalysis> analyzeMedicineBox(String base64Image) async {
+    boxCallCount++;
     if (errorToThrow != null) throw errorToThrow!;
     return boxResponse ??
         const MedicineBoxAnalysis(
@@ -77,6 +85,7 @@ class FakeApiService implements ApiService {
 
   @override
   Future<PrescriptionAnalysis> analyzePrescription(String base64Image) async {
+    rxCallCount++;
     if (errorToThrow != null) throw errorToThrow!;
     return prescriptionResponse ??
         const PrescriptionAnalysis(
@@ -97,7 +106,12 @@ class FakeApiService implements ApiService {
 
   @override
   Future<PrescriptionAnalysis> analyzePrescriptionDeep(String base64Image) async {
-    return analyzePrescription(base64Image);
+    deepCallCount++;
+    if (deepCompleter != null) {
+      return deepCompleter!.future;
+    }
+    if (deepErrorToThrow != null) throw deepErrorToThrow!;
+    return deepPrescriptionResponse ?? await analyzePrescription(base64Image);
   }
 }
 
@@ -105,9 +119,11 @@ class FakeApiService implements ApiService {
 class FakeImageService implements ImageService {
   ProcessedImage? imageToReturn;
   bool returnNullOnPick = false;
+  int pickCallCount = 0;
 
   @override
   Future<ProcessedImage?> pickAndProcessImage(ImageSource source) async {
+    pickCallCount++;
     if (returnNullOnPick) return null;
     return imageToReturn ??
         ProcessedImage(
@@ -360,6 +376,177 @@ void main() {
       expect(find.byIcon(Icons.settings), findsNothing);
       expect(find.text('Aa'), findsNothing);
       expect(find.text('الإعدادات'), findsNothing);
+    });
+
+    testWidgets('Retry button retries the same failed upload without reopening picker', (WidgetTester tester) async {
+      fakeApi.errorToThrow = const ApiException('خطأ مؤقت', code: 'UPSTREAM_OVERLOADED');
+
+      await tester.pumpWidget(createIntegrationApp(apiService: fakeApi, imageService: fakeImage));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('التقاط بالكاميرا'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(fakeImage.pickCallCount, 1);
+      expect(fakeApi.boxCallCount, 1);
+      expect(find.text('إعادة المحاولة'), findsOneWidget);
+
+      // Clear error and tap retry
+      fakeApi.errorToThrow = null;
+      await tester.tap(find.text('إعادة المحاولة'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(fakeImage.pickCallCount, 1); // Picker NOT reopened
+      expect(fakeApi.boxCallCount, 2); // Same upload retried
+      expect(find.byType(MedicineBoxCard), findsOneWidget);
+    });
+
+    testWidgets('Hard/Deep mode shows first result immediately with progress + cancel, replaces only when improved', (WidgetTester tester) async {
+      fakeApi.prescriptionResponse = const PrescriptionAnalysis(
+        isClear: true,
+        confidence: 'low',
+        isHard: true,
+        items: [
+          PrescriptionItem(
+            lineTextAsWritten: 'Aug... 1g',
+            isConfirmed: false,
+            status: 'suggested',
+            medicineNameEn: 'Aug',
+            confidence: 'low',
+          ),
+        ],
+      );
+      fakeApi.deepCompleter = Completer<PrescriptionAnalysis>();
+
+      await tester.pumpWidget(createIntegrationApp(apiService: fakeApi, imageService: fakeImage));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('روشتة طبية'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('تصوير الروشتة'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // First result shown right away + deep progress banner + Cancel button
+      expect(find.text('Aug'), findsOneWidget);
+      expect(find.text('الخط صعب القراءة، جاري التدقيق وقد يستغرق وقتاً أطول'), findsOneWidget);
+      expect(find.text('إلغاء'), findsOneWidget);
+      expect(fakeApi.deepCallCount, 1);
+
+      // Complete deep mode with better result
+      fakeApi.deepCompleter!.complete(const PrescriptionAnalysis(
+        isClear: true,
+        confidence: 'high',
+        isHard: true,
+        deepImproved: true,
+        items: [
+          PrescriptionItem(
+            lineTextAsWritten: 'Augmentin 1g',
+            isConfirmed: true,
+            status: 'confirmed',
+            medicineNameAr: 'أوجمنتين 1 غرام',
+            medicineNameEn: 'Augmentin 1g',
+            confidence: 'high',
+            writtenInstructions: '1x2',
+          ),
+        ],
+      ));
+      await tester.pumpAndSettle();
+
+      // Replaced with improved result & banner dismissed
+      expect(find.text('أوجمنتين 1 غرام'), findsOneWidget);
+      expect(find.text('تعليمات الطبيب: 1x2'), findsOneWidget);
+      expect(find.text('الخط صعب القراءة، جاري التدقيق وقد يستغرق وقتاً أطول'), findsNothing);
+    });
+
+    testWidgets('Hard/Deep mode Cancel button stops deep update and keeps first result', (WidgetTester tester) async {
+      fakeApi.prescriptionResponse = const PrescriptionAnalysis(
+        isClear: true,
+        confidence: 'low',
+        isHard: true,
+        items: [
+          PrescriptionItem(
+            lineTextAsWritten: 'Vent...',
+            isConfirmed: false,
+            status: 'suggested',
+            medicineNameEn: 'Vent',
+            confidence: 'low',
+          ),
+        ],
+      );
+      fakeApi.deepCompleter = Completer<PrescriptionAnalysis>();
+
+      await tester.pumpWidget(createIntegrationApp(apiService: fakeApi, imageService: fakeImage));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('روشتة طبية'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('تصوير الروشتة'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('إلغاء'), findsOneWidget);
+      await tester.tap(find.text('إلغاء'));
+      await tester.pump();
+
+      expect(find.text('الخط صعب القراءة، جاري التدقيق وقد يستغرق وقتاً أطول'), findsNothing);
+      expect(find.text('Vent'), findsOneWidget);
+
+      // Even if deep completes later, cancelled result is ignored
+      fakeApi.deepCompleter!.complete(const PrescriptionAnalysis(
+        isClear: true,
+        confidence: 'high',
+        deepImproved: true,
+        items: [
+          PrescriptionItem(
+            lineTextAsWritten: 'Ventolin',
+            isConfirmed: true,
+            status: 'confirmed',
+            medicineNameAr: 'فنتولين',
+            confidence: 'high',
+          ),
+        ],
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Vent'), findsOneWidget);
+      expect(find.text('فنتولين'), findsNothing);
+    });
+
+    testWidgets('Dark mode renders readable light text on MedicineBoxCard and FeedbackWidget', (WidgetTester tester) async {
+      const box = MedicineBoxAnalysis(
+        isClear: true,
+        confidence: 'high',
+        medicineNameAr: 'بانادول',
+        medicineNameEn: 'Panadol',
+        activeIngredient: 'باراسيتامول',
+        uses: ['مسكن'],
+        howAndWhen: ['عند اللزوم'],
+        warnings: ['تحذير'],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const Scaffold(
+            body: SingleChildScrollView(
+              child: MedicineBoxCard(analysis: box),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final titleWidget = tester.widget<Text>(find.text('بانادول'));
+      expect(titleWidget.style?.color, Colors.white);
+      final feedbackPrompt = tester.widget<Text>(find.text('هل النتيجة دقيقة؟'));
+      expect(feedbackPrompt.style?.color, const Color(0xFFCBD5E1));
     });
   });
 }

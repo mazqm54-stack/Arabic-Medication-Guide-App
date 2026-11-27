@@ -17,6 +17,14 @@ class RetakeGuidanceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final borderColor = isDark ? const Color(0xFF334155) : AppTheme.dividerColor;
+    final primaryText = isDark ? Colors.white : AppTheme.textPrimary;
+    final secondaryText = isDark ? const Color(0xFFCBD5E1) : AppTheme.textSecondary;
+    final badgeBg = isDark ? const Color(0xFF381E08) : const Color(0xFFFFF8E1);
+    final badgeFg = isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
+
     final message = (retakeMessage != null && retakeMessage!.trim().isNotEmpty)
         ? retakeMessage!
         : 'الصورة غير واضحة بما يكفي للتعرف الدقيق على الدواء. يرجى اتباع الإرشادات التالية للحصول على أفضل نتيجة:';
@@ -26,9 +34,10 @@ class RetakeGuidanceCard extends StatelessWidget {
       child: Card(
         margin: EdgeInsets.zero,
         elevation: 2,
+        color: cardBg,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: AppTheme.dividerColor, width: 1),
+          side: BorderSide(color: borderColor, width: 1),
         ),
         child: Padding(
           padding: const EdgeInsets.all(22),
@@ -40,26 +49,26 @@ class RetakeGuidanceCard extends StatelessWidget {
                 child: Container(
                   width: 72,
                   height: 72,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFFFF8E1),
+                  decoration: BoxDecoration(
+                    color: badgeBg,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.center_focus_strong_rounded,
                     size: 38,
-                    color: Color(0xFFD97706),
+                    color: badgeFg,
                   ),
                 ),
               ),
               const SizedBox(height: 16),
               // Card title
-              const Text(
+              Text(
                 'نحتاج صورة أكثر وضوحاً',
                 style: TextStyle(
                   fontFamily: AppTheme.fontFamily,
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.textPrimary,
+                  color: primaryText,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -67,10 +76,10 @@ class RetakeGuidanceCard extends StatelessWidget {
               // Empathetic message
               Text(
                 message,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTheme.fontFamily,
                   fontSize: 14,
-                  color: AppTheme.textSecondary,
+                  color: secondaryText,
                   height: 1.5,
                 ),
                 textAlign: TextAlign.center,
@@ -78,25 +87,28 @@ class RetakeGuidanceCard extends StatelessWidget {
               const SizedBox(height: 20),
               // 3-Point Guidance Tiles
               _buildGuidanceTile(
+                isDark: isDark,
                 number: '١',
                 icon: Icons.light_mode_outlined,
-                iconColor: const Color(0xFFD97706),
+                iconColor: badgeFg,
                 title: 'إضاءة جيدة بدون ظلال أو لمعان قوي',
                 subtitle: 'صوّر في مكان مضاء جيداً وتجنب انعكاس فلاش الكاميرا أو سقوط الظلال على الكتابة.',
               ),
               const SizedBox(height: 10),
               _buildGuidanceTile(
+                isDark: isDark,
                 number: '٢',
                 icon: Icons.crop_free_rounded,
-                iconColor: AppTheme.primaryTeal,
+                iconColor: isDark ? AppTheme.secondaryTeal : AppTheme.primaryTeal,
                 title: 'تصوير العلبة أو الروشتة كاملة داخل الإطار',
                 subtitle: 'تأكد من ظهور كافة حواف العلبة أو كامل أسطر الروشتة دون اقتطاع لأي جزء.',
               ),
               const SizedBox(height: 10),
               _buildGuidanceTile(
+                isDark: isDark,
                 number: '٣',
                 icon: Icons.stay_current_portrait_rounded,
-                iconColor: const Color(0xFF4338CA),
+                iconColor: isDark ? const Color(0xFF818CF8) : const Color(0xFF4338CA),
                 title: 'تثبيت الهاتف بوضوح لتجنب الاهتزاز',
                 subtitle: 'أمسك الهاتف بكلتا يديك بثبات وانتظر ثانية حتى يركز الفوكس وتصبح الكلمات حادة.',
               ),
@@ -150,18 +162,25 @@ class RetakeGuidanceCard extends StatelessWidget {
   }
 
   Widget _buildGuidanceTile({
+    required bool isDark,
     required String number,
     required IconData icon,
     required Color iconColor,
     required String title,
     required String subtitle,
   }) {
+    final tileBg = isDark ? const Color(0xFF282828) : AppTheme.backgroundLight;
+    final tileBorder = isDark ? const Color(0xFF383838) : AppTheme.dividerColor;
+    final iconBoxBg = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final primaryText = isDark ? Colors.white : AppTheme.textPrimary;
+    final secondaryText = isDark ? const Color(0xFFCBD5E1) : AppTheme.textSecondary;
+
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppTheme.backgroundLight,
+        color: tileBg,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.dividerColor),
+        border: Border.all(color: tileBorder),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -169,9 +188,9 @@ class RetakeGuidanceCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: iconBoxBg,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppTheme.dividerColor),
+              border: Border.all(color: tileBorder),
             ),
             child: Icon(icon, size: 20, color: iconColor),
           ),
@@ -182,20 +201,20 @@ class RetakeGuidanceCard extends StatelessWidget {
               children: [
                 Text(
                   '$number. $title',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTheme.fontFamily,
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
-                    color: AppTheme.textPrimary,
+                    color: primaryText,
                   ),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   subtitle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTheme.fontFamily,
                     fontSize: 12,
-                    color: AppTheme.textSecondary,
+                    color: secondaryText,
                     height: 1.4,
                   ),
                 ),

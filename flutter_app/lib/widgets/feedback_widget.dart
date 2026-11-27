@@ -42,49 +42,60 @@ class _FeedbackWidgetState extends State<FeedbackWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final containerBg = isDark ? const Color(0xFF1E1E1E) : const Color(0xFFF8FAFC);
+    final borderColor = isDark ? const Color(0xFF334155) : AppTheme.dividerColor;
+    final primaryText = isDark ? Colors.white : AppTheme.textPrimary;
+    final secondaryText = isDark ? const Color(0xFFCBD5E1) : AppTheme.textSecondary;
+    final buttonBg = isDark ? const Color(0xFF282828) : Colors.white;
+    final successColor = isDark ? AppTheme.confidenceHighDark : AppTheme.successGreen;
+    final wrongColor = isDark ? AppTheme.confidenceLowDark : const Color(0xFFDC2626);
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Container(
         margin: const EdgeInsets.only(top: 14),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
+          color: containerBg,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.dividerColor, width: 1),
+          border: Border.all(color: borderColor, width: 1),
         ),
         child: _submitted
             ? Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.check_circle_rounded,
-                    color: AppTheme.successGreen,
+                    color: successColor,
                     size: 18,
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    _selectedChoice == 'correct'
-                        ? 'شكراً لمشاركتك رأيك! سعداء بدقة النتيجة.'
-                        : 'شكراً لملاحظتك! سنعمل على تحسين الدقة.',
-                    style: const TextStyle(
-                      fontFamily: AppTheme.fontFamily,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.textPrimary,
+                  Flexible(
+                    child: Text(
+                      _selectedChoice == 'correct'
+                          ? 'شكراً لمشاركتك رأيك! سعداء بدقة النتيجة.'
+                          : 'شكراً لملاحظتك! سنعمل على تحسين الدقة.',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontFamily,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: primaryText,
+                      ),
                     ),
                   ),
                 ],
               )
             : Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'هل النتيجة دقيقة؟',
                       style: TextStyle(
                         fontFamily: AppTheme.fontFamily,
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: AppTheme.textSecondary,
+                        color: secondaryText,
                       ),
                     ),
                   ),
@@ -99,25 +110,25 @@ class _FeedbackWidgetState extends State<FeedbackWidget> {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: buttonBg,
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: const Color(0xFF86EFAC),
+                          color: isDark ? const Color(0xFF22543D) : const Color(0xFF86EFAC),
                           width: 1,
                         ),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text('👍', style: TextStyle(fontSize: 14)),
-                          SizedBox(width: 4),
+                          const Text('👍', style: TextStyle(fontSize: 14)),
+                          const SizedBox(width: 4),
                           Text(
                             'صحيح',
                             style: TextStyle(
                               fontFamily: AppTheme.fontFamily,
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
-                              color: AppTheme.successGreen,
+                              color: successColor,
                             ),
                           ),
                         ],
@@ -135,25 +146,25 @@ class _FeedbackWidgetState extends State<FeedbackWidget> {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: buttonBg,
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: const Color(0xFFFCA5A5),
+                          color: isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFCA5A5),
                           width: 1,
                         ),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text('👎', style: TextStyle(fontSize: 14)),
-                          SizedBox(width: 4),
+                          const Text('👎', style: TextStyle(fontSize: 14)),
+                          const SizedBox(width: 4),
                           Text(
                             'غير صحيح',
                             style: TextStyle(
                               fontFamily: AppTheme.fontFamily,
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFFDC2626),
+                              color: wrongColor,
                             ),
                           ),
                         ],

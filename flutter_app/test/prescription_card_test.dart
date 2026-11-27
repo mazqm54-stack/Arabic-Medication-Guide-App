@@ -185,5 +185,83 @@ void main() {
       expect(find.byIcon(Icons.history), findsNothing);
       expect(find.byIcon(Icons.settings), findsNothing);
     });
+
+    testWidgets('Shows written_instructions on card, doctor directions first in details sheet, and labels general info', (WidgetTester tester) async {
+      final mockApi = MockDetailsApiService();
+
+      await tester.pumpWidget(
+        createRxTestApp(
+          child: PrescriptionView(
+            analysis: testAnalysis,
+            apiService: mockApi,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Doctor directions visible on card for confirmed item
+      expect(find.text('تعليمات الطبيب: قرص كل 12 ساعة بعد الطعام لمدة 7 أيام'), findsOneWidget);
+
+      // Tap first card to open details sheet
+      await tester.tap(find.text('أوجمنتين 1 غرام'));
+      await tester.pumpAndSettle();
+
+      // Doctor directions section shown first AND general info labeled
+      expect(find.text('تعليمات الطبيب في الروشتة'), findsOneWidget);
+      expect(find.text('قرص كل 12 ساعة بعد الطعام لمدة 7 أيام'), findsWidgets);
+      expect(find.text('معلومات عامة'), findsOneWidget);
+      // Verify doctor directions appear visually above general info
+      final docY = tester.getTopLeft(find.text('تعليمات الطبيب في الروشتة')).dy;
+      final genY = tester.getTopLeft(find.text('معلومات عامة')).dy;
+      expect(docY, lessThan(genY));
+    });
+
+    testWidgets('Empty details response shows retry message instead of generic oral-pill defaults', (WidgetTester tester) async {
+      final emptyDetailsApi = _EmptyDetailsApiService();
+      const item = PrescriptionItem(
+        lineTextAsWritten: 'Fucidin Cr BID',
+        isConfirmed: true,
+        status: 'confirmed',
+        medicineNameAr: 'فيوسيدين كريم',
+        medicineNameEn: 'Fucidin Cream',
+        writtenInstructions: 'مرتين يومياً',
+        confidence: 'high',
+      );
+
+      await tester.pumpWidget(
+        createRxTestApp(
+          child: MedicineDetailsSheet(
+            medicineName: 'Fucidin Cream',
+            item: item,
+            apiService: emptyDetailsApi,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('كوب كامل من الماء'), findsNothing);
+      expect(find.text('حسب التوجيهات الطبية أو عند اللزوم.'), findsNothing);
+      expect(find.text('تعليمات الطبيب في الروشتة'), findsOneWidget);
+      expect(find.text('تعذّر تحميل التفاصيل'), findsOneWidget);
+      expect(find.text('إعادة المحاولة'), findsOneWidget);
+    });
   });
+}
+
+class _EmptyDetailsApiService extends ApiService {
+  _EmptyDetailsApiService() : super(isFixtureMode: true);
+
+  @override
+  Future<MedicineBoxAnalysis> getMedicineDetails(String medicineName) async {
+    return const MedicineBoxAnalysis(
+      isClear: true,
+      confidence: 'high',
+      medicineNameAr: 'فيوسيدين كريم',
+      medicineNameEn: 'Fucidin Cream',
+      activeIngredient: 'حمض الفوسيديك',
+      uses: [],
+      howToUse: [],
+      whenToTake: [],
+    );
+  }
 }

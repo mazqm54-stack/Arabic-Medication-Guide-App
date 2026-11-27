@@ -59,9 +59,9 @@ void main() {
       expect(find.text('تحليل الروشتة الطبية'), findsOneWidget);
       expect(find.text('نصائح لقراءة دقيقة للروشتة'), findsOneWidget);
 
-      // Verify Orange Safety Warning Note is present
+      // Verify Safety Warning Note is present
       expect(
-        find.text('الأدوية غير المؤكدة أو المقترحة تظهر ببطاقة برتقالية تحذيرية للتأكد منها مع الصيدلي.'),
+        find.text('الأدوية غير المؤكدة أو المقترحة تظهر بمؤشر ثقة منخفض للتأكد منها مع الصيدلي.'),
         findsOneWidget,
       );
     });

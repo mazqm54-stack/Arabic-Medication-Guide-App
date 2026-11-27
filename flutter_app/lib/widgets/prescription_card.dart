@@ -251,11 +251,87 @@ class PrescriptionMedicineCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     'الاسم العلمي: $genericName',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTheme.fontFamily,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: AppTheme.primaryTeal,
+                      color: isDark ? AppTheme.secondaryTeal : AppTheme.primaryTeal,
+                    ),
+                  ),
+                ],
+
+                // Doctor's Written Directions (if available on confirmed line)
+                if (item.writtenInstructions.trim().isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF0D3B40) : const Color(0xFFF0FDFA),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isDark ? const Color(0xFF115E59) : const Color(0xFF99F6E4),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.edit_note_rounded,
+                          size: 18,
+                          color: isDark ? AppTheme.secondaryTeal : AppTheme.primaryTeal,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'تعليمات الطبيب: ${item.writtenInstructions.trim()}',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontFamily,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? Colors.white : AppTheme.textPrimary,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+
+                // Pharmacist warning note for suggested/unclear lines
+                if (item.warningNote.trim().isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF381E08) : AppTheme.warningOrangeBackground,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: isDark ? const Color(0xFF9A3412) : AppTheme.warningOrangeBorder,
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.warning_amber_rounded,
+                          size: 16,
+                          color: isDark ? const Color(0xFFFB923C) : AppTheme.warningOrange,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            item.warningNote.trim(),
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontFamily,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? const Color(0xFFFDBA74) : AppTheme.warningOrangeText,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -263,7 +339,7 @@ class PrescriptionMedicineCard extends StatelessWidget {
                 const SizedBox(height: 12),
 
                 // Tap for more details prompt
-                const Row(
+                Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     Text(
@@ -272,14 +348,14 @@ class PrescriptionMedicineCard extends StatelessWidget {
                         fontFamily: AppTheme.fontFamily,
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
-                        color: AppTheme.primaryTeal,
+                        color: isDark ? AppTheme.secondaryTeal : AppTheme.primaryTeal,
                       ),
                     ),
-                    SizedBox(width: 4),
+                    const SizedBox(width: 4),
                     Icon(
                       Icons.arrow_back_ios_new_rounded,
                       size: 13,
-                      color: AppTheme.primaryTeal,
+                      color: isDark ? AppTheme.secondaryTeal : AppTheme.primaryTeal,
                     ),
                   ],
                 ),
@@ -317,6 +393,7 @@ class MedicineDetailsSheet extends StatefulWidget {
 
 class _MedicineDetailsSheetState extends State<MedicineDetailsSheet> {
   late final ApiService _apiService;
+  bool _ownsApiService = false;
   bool _isLoading = true;
   String? _errorMessage;
   MedicineBoxAnalysis? _details;
@@ -324,8 +401,21 @@ class _MedicineDetailsSheetState extends State<MedicineDetailsSheet> {
   @override
   void initState() {
     super.initState();
-    _apiService = widget.apiService ?? ApiService();
+    if (widget.apiService != null) {
+      _apiService = widget.apiService!;
+    } else {
+      _apiService = ApiService();
+      _ownsApiService = true;
+    }
     _loadDetails();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsApiService) {
+      _apiService.dispose();
+    }
+    super.dispose();
   }
 
   Future<void> _loadDetails() async {
@@ -359,6 +449,7 @@ class _MedicineDetailsSheetState extends State<MedicineDetailsSheet> {
     required Widget content,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accentColor = isDark ? AppTheme.secondaryTeal : AppTheme.primaryTeal;
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(14),
@@ -375,15 +466,15 @@ class _MedicineDetailsSheetState extends State<MedicineDetailsSheet> {
         children: [
           Row(
             children: [
-              Icon(icon, size: 18, color: AppTheme.primaryTeal),
+              Icon(icon, size: 18, color: accentColor),
               const SizedBox(width: 8),
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTheme.fontFamily,
                   fontSize: 13,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.primaryTeal,
+                  color: accentColor,
                 ),
               ),
             ],
@@ -406,17 +497,108 @@ class _MedicineDetailsSheetState extends State<MedicineDetailsSheet> {
     if (_details != null && _details!.howToUse.isNotEmpty) {
       return _details!.howToUse;
     }
-    return ['تناول الدواء مع كوب كامل من الماء.', 'التزم بتعليمات الطبيب المكتوبة.'];
+    return const [];
   }
 
   List<String> _extractWhenToTake() {
     if (_details != null && _details!.whenToTake.isNotEmpty) {
       return _details!.whenToTake;
     }
-    if (widget.item.writtenInstructions.isNotEmpty) {
-      return [widget.item.writtenInstructions];
-    }
-    return ['حسب التوجيهات الطبية أو عند اللزوم.'];
+    return const [];
+  }
+
+  Widget _buildDoctorDirectionsCard(bool isDark) {
+    final directions = widget.item.writtenInstructions.trim();
+    if (directions.isEmpty) return const SizedBox.shrink();
+    final accent = isDark ? AppTheme.secondaryTeal : AppTheme.primaryTeal;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF0D3B40) : const Color(0xFFF0FDFA),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark ? const Color(0xFF115E59) : const Color(0xFF99F6E4),
+          width: 1.5,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.edit_note_rounded, size: 20, color: accent),
+              const SizedBox(width: 8),
+              Text(
+                'تعليمات الطبيب في الروشتة',
+                style: TextStyle(
+                  fontFamily: AppTheme.fontFamily,
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: accent,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            directions,
+            style: TextStyle(
+              fontFamily: AppTheme.fontFamily,
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+              color: isDark ? Colors.white : AppTheme.textPrimary,
+              height: 1.45,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDetailsRetryBox(bool isDark) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF282828) : const Color(0xFFF8F9FA),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark ? const Color(0xFF383838) : const Color(0xFFE9ECEF),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.info_outline_rounded,
+            size: 34,
+            color: isDark ? const Color(0xFF94A3B8) : AppTheme.textMuted,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'تعذّر تحميل التفاصيل',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: AppTheme.fontFamily,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: isDark ? const Color(0xFFCBD5E1) : AppTheme.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          ElevatedButton.icon(
+            onPressed: _loadDetails,
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: const Text('إعادة المحاولة'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryTeal,
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -495,63 +677,48 @@ class _MedicineDetailsSheetState extends State<MedicineDetailsSheet> {
             // Content body
             Flexible(
               child: _isLoading
-                  ? Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 48),
-                      child: Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const CircularProgressIndicator(
-                              color: AppTheme.primaryTeal,
-                              strokeWidth: 3,
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              'جاري تحميل تفاصيل الدواء...',
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontFamily,
-                                fontSize: 13,
-                                color: isDark
-                                    ? const Color(0xFF94A3B8)
-                                    : AppTheme.textSecondary,
+                  ? SingleChildScrollView(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildDoctorDirectionsCard(isDark),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 32),
+                            child: Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const CircularProgressIndicator(
+                                    color: AppTheme.primaryTeal,
+                                    strokeWidth: 3,
+                                  ),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    'جاري تحميل تفاصيل الدواء...',
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontFamily,
+                                      fontSize: 13,
+                                      color: isDark
+                                          ? const Color(0xFF94A3B8)
+                                          : AppTheme.textSecondary,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     )
                   : _errorMessage != null
-                      ? Padding(
-                          padding: const EdgeInsets.all(24),
+                      ? SingleChildScrollView(
+                          padding: const EdgeInsets.all(20),
                           child: Column(
-                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const Icon(
-                                Icons.info_outline_rounded,
-                                size: 40,
-                                color: AppTheme.textMuted,
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                _errorMessage!,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontFamily: AppTheme.fontFamily,
-                                  fontSize: 14,
-                                  color: isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : AppTheme.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              ElevatedButton(
-                                onPressed: _loadDetails,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppTheme.primaryTeal,
-                                  foregroundColor: Colors.white,
-                                ),
-                                child: const Text('إعادة المحاولة'),
-                              ),
+                              _buildDoctorDirectionsCard(isDark),
+                              _buildDetailsRetryBox(isDark),
                             ],
                           ),
                         )
@@ -560,6 +727,9 @@ class _MedicineDetailsSheetState extends State<MedicineDetailsSheet> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                              // Doctor's directions ALWAYS shown first without modification
+                              _buildDoctorDirectionsCard(isDark),
+
                               // 1. Generic Name (الاسم العلمي / المادة الفعالة)
                               _buildSection(
                                 context: context,
@@ -616,172 +786,155 @@ class _MedicineDetailsSheetState extends State<MedicineDetailsSheet> {
                                 ),
                               ),
 
-                              // 3. Uses (دواعي الاستعمال)
-                              _buildSection(
-                                context: context,
-                                icon: Icons.healing_rounded,
-                                title: 'دواعي الاستعمال',
-                                content: _extractUses().isNotEmpty
-                                    ? Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: _extractUses()
-                                            .map((use) => Padding(
-                                                  padding:
-                                                      const EdgeInsets.only(bottom: 4),
-                                                  child: Row(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment.start,
-                                                    children: [
-                                                      const Text('• ',
-                                                          style: TextStyle(
-                                                              color: AppTheme
-                                                                  .primaryTeal,
-                                                              fontWeight: FontWeight
-                                                                  .bold)),
-                                                      Expanded(
-                                                        child: Text(
-                                                          use,
-                                                          style: TextStyle(
-                                                            fontFamily:
-                                                                AppTheme.fontFamily,
-                                                            fontSize: 14,
+                              // General Information header badge
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4, bottom: 10),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.info_outline_rounded,
+                                      size: 16,
+                                      color: isDark ? const Color(0xFF94A3B8) : AppTheme.textSecondary,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'معلومات عامة',
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontFamily,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                        color: isDark ? const Color(0xFFCBD5E1) : AppTheme.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+
+                              if (_extractUses().isEmpty &&
+                                  _extractHowToUse().isEmpty &&
+                                  _extractWhenToTake().isEmpty)
+                                _buildDetailsRetryBox(isDark)
+                              else ...[
+                                // 3. Uses (دواعي الاستعمال)
+                                if (_extractUses().isNotEmpty)
+                                  _buildSection(
+                                    context: context,
+                                    icon: Icons.healing_rounded,
+                                    title: 'دواعي الاستعمال',
+                                    content: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: _extractUses()
+                                          .map((use) => Padding(
+                                                padding: const EdgeInsets.only(bottom: 4),
+                                                child: Row(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text('• ',
+                                                        style: TextStyle(
                                                             color: isDark
-                                                                ? const Color(
-                                                                    0xFFF1F5F9)
-                                                                : AppTheme
-                                                                    .textPrimary,
-                                                            height: 1.35,
-                                                          ),
+                                                                ? AppTheme.secondaryTeal
+                                                                : AppTheme.primaryTeal,
+                                                            fontWeight: FontWeight.bold)),
+                                                    Expanded(
+                                                      child: Text(
+                                                        use,
+                                                        style: TextStyle(
+                                                          fontFamily: AppTheme.fontFamily,
+                                                          fontSize: 14,
+                                                          color: isDark
+                                                              ? const Color(0xFFF1F5F9)
+                                                              : AppTheme.textPrimary,
+                                                          height: 1.35,
                                                         ),
                                                       ),
-                                                    ],
-                                                  ),
-                                                ))
-                                            .toList(),
-                                      )
-                                    : Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'تعذّر تحميل التفاصيل',
-                                            style: TextStyle(
-                                              fontFamily: AppTheme.fontFamily,
-                                              fontSize: 14,
-                                              color: isDark
-                                                  ? const Color(0xFF94A3B8)
-                                                  : AppTheme.textSecondary,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          OutlinedButton.icon(
-                                            onPressed: _loadDetails,
-                                            icon: const Icon(
-                                                Icons.refresh_rounded,
-                                                size: 16),
-                                            label: const Text('إعادة المحاولة'),
-                                            style: OutlinedButton.styleFrom(
-                                              foregroundColor:
-                                                  AppTheme.primaryTeal,
-                                              padding: const EdgeInsets.symmetric(
-                                                  horizontal: 12, vertical: 6),
-                                              textStyle: const TextStyle(
-                                                fontFamily: AppTheme.fontFamily,
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                              ),
-
-                              // 4. How to use (كيفية الاستخدام)
-                              _buildSection(
-                                context: context,
-                                icon: Icons.menu_book_rounded,
-                                title: 'كيفية الاستخدام',
-                                content: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: _extractHowToUse()
-                                      .map((item) => Padding(
-                                            padding: const EdgeInsets.only(
-                                                bottom: 4),
-                                            child: Row(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                const Text('• ',
-                                                    style: TextStyle(
-                                                        color: AppTheme
-                                                            .primaryTeal,
-                                                        fontWeight:
-                                                            FontWeight.bold)),
-                                                Expanded(
-                                                  child: Text(
-                                                    item,
-                                                    style: TextStyle(
-                                                      fontFamily:
-                                                          AppTheme.fontFamily,
-                                                      fontSize: 14,
-                                                      color: isDark
-                                                          ? const Color(
-                                                              0xFFF1F5F9)
-                                                          : AppTheme.textPrimary,
-                                                      height: 1.35,
                                                     ),
-                                                  ),
+                                                  ],
                                                 ),
-                                              ],
-                                            ),
-                                          ))
-                                      .toList(),
-                                ),
-                              ),
+                                              ))
+                                          .toList(),
+                                    ),
+                                  ),
 
-                              // 5. When to take it (أوقات الاستخدام)
-                              _buildSection(
-                                context: context,
-                                icon: Icons.schedule_rounded,
-                                title: 'أوقات الاستخدام',
-                                content: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: _extractWhenToTake()
-                                      .map((item) => Padding(
-                                            padding: const EdgeInsets.only(
-                                                bottom: 4),
-                                            child: Row(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                const Text('• ',
-                                                    style: TextStyle(
-                                                        color: AppTheme
-                                                            .primaryTeal,
-                                                        fontWeight:
-                                                            FontWeight.bold)),
-                                                Expanded(
-                                                  child: Text(
-                                                    item,
-                                                    style: TextStyle(
-                                                      fontFamily:
-                                                          AppTheme.fontFamily,
-                                                      fontSize: 14,
-                                                      color: isDark
-                                                          ? const Color(
-                                                              0xFFF1F5F9)
-                                                          : AppTheme.textPrimary,
-                                                      height: 1.35,
+                                // 4. How to use (كيفية الاستخدام)
+                                if (_extractHowToUse().isNotEmpty)
+                                  _buildSection(
+                                    context: context,
+                                    icon: Icons.menu_book_rounded,
+                                    title: 'كيفية الاستخدام',
+                                    content: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: _extractHowToUse()
+                                          .map((item) => Padding(
+                                                padding: const EdgeInsets.only(bottom: 4),
+                                                child: Row(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text('• ',
+                                                        style: TextStyle(
+                                                            color: isDark
+                                                                ? AppTheme.secondaryTeal
+                                                                : AppTheme.primaryTeal,
+                                                            fontWeight: FontWeight.bold)),
+                                                    Expanded(
+                                                      child: Text(
+                                                        item,
+                                                        style: TextStyle(
+                                                          fontFamily: AppTheme.fontFamily,
+                                                          fontSize: 14,
+                                                          color: isDark
+                                                              ? const Color(0xFFF1F5F9)
+                                                              : AppTheme.textPrimary,
+                                                          height: 1.35,
+                                                        ),
+                                                      ),
                                                     ),
-                                                  ),
+                                                  ],
                                                 ),
-                                              ],
-                                            ),
-                                          ))
-                                      .toList(),
-                                ),
-                              ),
+                                              ))
+                                          .toList(),
+                                    ),
+                                  ),
+
+                                // 5. When to take it (أوقات الاستخدام)
+                                if (_extractWhenToTake().isNotEmpty)
+                                  _buildSection(
+                                    context: context,
+                                    icon: Icons.schedule_rounded,
+                                    title: 'أوقات الاستخدام',
+                                    content: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: _extractWhenToTake()
+                                          .map((item) => Padding(
+                                                padding: const EdgeInsets.only(bottom: 4),
+                                                child: Row(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text('• ',
+                                                        style: TextStyle(
+                                                            color: isDark
+                                                                ? AppTheme.secondaryTeal
+                                                                : AppTheme.primaryTeal,
+                                                            fontWeight: FontWeight.bold)),
+                                                    Expanded(
+                                                      child: Text(
+                                                        item,
+                                                        style: TextStyle(
+                                                          fontFamily: AppTheme.fontFamily,
+                                                          fontSize: 14,
+                                                          color: isDark
+                                                              ? const Color(0xFFF1F5F9)
+                                                              : AppTheme.textPrimary,
+                                                          height: 1.35,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ))
+                                          .toList(),
+                                    ),
+                                  ),
+                              ],
                             ],
                           ),
                         ),

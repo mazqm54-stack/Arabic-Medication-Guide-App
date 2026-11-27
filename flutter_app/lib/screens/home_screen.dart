@@ -75,10 +75,15 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isForceUpdateRequired = false;
   bool _isUpdateBannerVisible = false;
 
+  ProcessedImage? _lastCapturedImage;
+  int? _lastCaptureTabIndex;
+  bool _isDeepAnalyzing = false;
+  int _deepOpId = 0;
+
   @override
   void initState() {
     super.initState();
-    _appVersion = widget.initialAppVersion ?? '0.0.3';
+    _appVersion = widget.initialAppVersion ?? '0.0.5';
     if (widget.apiService != null) {
       _apiService = widget.apiService!;
     } else {
@@ -171,6 +176,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _deepOpId++;
     if (_ownsApiService) {
       _apiService.dispose();
     }
@@ -182,6 +188,8 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     setState(() {
+      _deepOpId++;
+      _isDeepAnalyzing = false;
       _currentTabIndex = index;
       // Switching tabs resets the screen to idle for the selected mode
       _screenState = AppScreenState.idle;
@@ -194,6 +202,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _resetToIdle() {
     setState(() {
+      _deepOpId++;
+      _isDeepAnalyzing = false;
+      _lastCapturedImage = null;
+      _lastCaptureTabIndex = null;
       _screenState = AppScreenState.idle;
       _boxResult = null;
       _prescriptionResult = null;
@@ -332,16 +344,44 @@ class _HomeScreenState extends State<HomeScreen> {
 
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
 
-      setState(() {
-        _screenState = AppScreenState.analyzing;
-        _statusMessage = _currentTabIndex == 0
-            ? 'جاري قراءة علبة الدواء بالذكاء الاصطناعي...'
-            : 'جاري فك خط الطبيب وتحليل الروشتة...';
-        _errorMessage = null;
-        _retakeMessage = null;
-      });
+      await _analyzeCapturedImage(image, _currentTabIndex);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _screenState = AppScreenState.error;
+          _errorMessage =
+              'حدث خطأ غير متوقع أثناء معالجة الصورة. يرجى التأكد من اتصال الإنترنت والمحاولة مجدداً.';
+        });
+      }
+    }
+  }
 
-      if (_currentTabIndex == 0) {
+  Future<void> _retryLastUpload() async {
+    final image = _lastCapturedImage;
+    final tabIndex = _lastCaptureTabIndex ?? _currentTabIndex;
+    if (image == null) {
+      _openCaptureSheet();
+      return;
+    }
+    await _analyzeCapturedImage(image, tabIndex);
+  }
+
+  Future<void> _analyzeCapturedImage(ProcessedImage image, int tabIndex) async {
+    setState(() {
+      _deepOpId++;
+      _isDeepAnalyzing = false;
+      _lastCapturedImage = image;
+      _lastCaptureTabIndex = tabIndex;
+      _screenState = AppScreenState.analyzing;
+      _statusMessage = tabIndex == 0
+          ? 'جاري قراءة علبة الدواء بالذكاء الاصطناعي...'
+          : 'جاري فك خط الطبيب وتحليل الروشتة...';
+      _errorMessage = null;
+      _retakeMessage = null;
+    });
+
+    try {
+      if (tabIndex == 0) {
         final result = await _apiService.analyzeMedicineBox(image.base64String);
         if (!mounted) return;
         if (!result.isClear) {
@@ -372,13 +412,19 @@ class _HomeScreenState extends State<HomeScreen> {
           setState(() {
             _screenState = AppScreenState.successPrescription;
             _prescriptionResult = result;
+            _isDeepAnalyzing = result.isHard;
           });
           _savePrescriptionResultToHistory(result, image);
+
+          if (result.isHard) {
+            _runDeepPrescriptionCheck(image, result);
+          }
         }
       }
     } on ApiException catch (e) {
       if (mounted) {
         setState(() {
+          _isDeepAnalyzing = false;
           _screenState = AppScreenState.error;
           _errorMessage = e.message;
         });
@@ -386,12 +432,89 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (_) {
       if (mounted) {
         setState(() {
+          _isDeepAnalyzing = false;
           _screenState = AppScreenState.error;
           _errorMessage =
               'حدث خطأ غير متوقع أثناء معالجة الصورة. يرجى التأكد من اتصال الإنترنت والمحاولة مجدداً.';
         });
       }
     }
+  }
+
+  int _prescriptionQualityScore(PrescriptionAnalysis analysis) {
+    int score = 0;
+    for (final item in analysis.items) {
+      final hasName = item.medicineNameEn.trim().isNotEmpty ||
+          item.medicineNameAr.trim().isNotEmpty;
+      if (item.status == 'unclear' || !hasName) {
+        score += 1;
+      } else if (item.confidence == 'high') {
+        score += 4;
+      } else if (item.confidence == 'medium') {
+        score += 3;
+      } else {
+        score += 2;
+      }
+    }
+    return score;
+  }
+
+  bool _isDeepResultBetter(
+    PrescriptionAnalysis initial,
+    PrescriptionAnalysis deep,
+  ) {
+    if (!deep.isClear || deep.items.isEmpty) return false;
+    if (deep.deepImproved) return true;
+    final initialUnclear = initial.items
+        .where((i) => i.status == 'unclear' || i.confidence == 'low')
+        .length;
+    final deepUnclear = deep.items
+        .where((i) => i.status == 'unclear' || i.confidence == 'low')
+        .length;
+    if (deepUnclear < initialUnclear) return true;
+    return _prescriptionQualityScore(deep) > _prescriptionQualityScore(initial);
+  }
+
+  Future<void> _runDeepPrescriptionCheck(
+    ProcessedImage image,
+    PrescriptionAnalysis initialResult,
+  ) async {
+    final opId = _deepOpId;
+    try {
+      final deepResult = await _apiService.analyzePrescriptionDeep(image.base64String);
+      if (!mounted ||
+          opId != _deepOpId ||
+          _screenState != AppScreenState.successPrescription ||
+          _currentTabIndex != 1) {
+        return;
+      }
+
+      if (_isDeepResultBetter(initialResult, deepResult)) {
+        setState(() {
+          _prescriptionResult = deepResult;
+          _isDeepAnalyzing = false;
+        });
+        _savePrescriptionResultToHistory(deepResult, image);
+      } else {
+        setState(() {
+          _isDeepAnalyzing = false;
+        });
+      }
+    } catch (_) {
+      // Keep the first result cleanly if deep mode fails or times out
+      if (mounted && opId == _deepOpId) {
+        setState(() {
+          _isDeepAnalyzing = false;
+        });
+      }
+    }
+  }
+
+  void _cancelDeepAnalysis() {
+    setState(() {
+      _deepOpId++;
+      _isDeepAnalyzing = false;
+    });
   }
 
   Future<void> _saveBoxResultToHistory(
@@ -482,21 +605,48 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _loadFromHistory(HistoryItem item) {
-    setState(() {
+    try {
       if (item.type == 'box') {
-        _currentTabIndex = 0;
-        _boxResult = MedicineBoxAnalysis.fromJson(item.rawJson);
-        _screenState = AppScreenState.successBox;
-        _prescriptionResult = null;
+        final box = MedicineBoxAnalysis.fromJson(item.rawJson);
+        setState(() {
+          _deepOpId++;
+          _isDeepAnalyzing = false;
+          _lastCapturedImage = null;
+          _lastCaptureTabIndex = null;
+          _currentTabIndex = 0;
+          _boxResult = box;
+          _screenState = AppScreenState.successBox;
+          _prescriptionResult = null;
+          _retakeMessage = null;
+          _errorMessage = null;
+        });
       } else {
-        _currentTabIndex = 1;
-        _prescriptionResult = PrescriptionAnalysis.fromJson(item.rawJson);
-        _screenState = AppScreenState.successPrescription;
-        _boxResult = null;
+        final rx = PrescriptionAnalysis.fromJson(item.rawJson);
+        setState(() {
+          _deepOpId++;
+          _isDeepAnalyzing = false;
+          _lastCapturedImage = null;
+          _lastCaptureTabIndex = null;
+          _currentTabIndex = 1;
+          _prescriptionResult = rx;
+          _screenState = AppScreenState.successPrescription;
+          _boxResult = null;
+          _retakeMessage = null;
+          _errorMessage = null;
+        });
       }
-      _retakeMessage = null;
-      _errorMessage = null;
-    });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'تعذر فتح هذا العنصر من السجل.',
+              style: TextStyle(fontFamily: AppTheme.fontFamily),
+            ),
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -730,10 +880,16 @@ class _HomeScreenState extends State<HomeScreen> {
         return SingleChildScrollView(
           key: const ValueKey('success_prescription_view'),
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 88),
-          child: PrescriptionView(
-            analysis: _prescriptionResult!,
-            apiService: _apiService,
-            onNewScan: _resetToIdle,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_isDeepAnalyzing) _buildDeepAnalyzingBanner(),
+              PrescriptionView(
+                analysis: _prescriptionResult!,
+                apiService: _apiService,
+                onNewScan: _resetToIdle,
+              ),
+            ],
           ),
         );
 
@@ -757,311 +913,414 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Widget _buildDeepAnalyzingBanner() {
+    return Builder(
+      builder: (context) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final bg = isDark ? const Color(0xFF0D3B40) : const Color(0xFFE0F2FE);
+        final border = isDark ? AppTheme.secondaryTeal : const Color(0xFF7DD3FC);
+        final fg = isDark ? Colors.white : const Color(0xFF0369A1);
+        final spinnerColor = isDark ? AppTheme.secondaryTeal : const Color(0xFF0284C7);
+
+        return Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: border, width: 1.2),
+          ),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: spinnerColor,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'الخط صعب القراءة، جاري التدقيق وقد يستغرق وقتاً أطول',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontFamily,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: fg,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              TextButton(
+                onPressed: _cancelDeepAnalysis,
+                style: TextButton.styleFrom(
+                  foregroundColor: spinnerColor,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text(
+                  'إلغاء',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontFamily,
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildMedicineBoxIdleView() {
-    return SingleChildScrollView(
-      key: const ValueKey('medicine_box_view'),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Card(
-            margin: EdgeInsets.zero,
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                children: [
-                  Container(
-                    width: 72,
-                    height: 72,
-                    decoration: const BoxDecoration(
-                      color: AppTheme.primaryContainer,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.medication_rounded,
-                      size: 38,
-                      color: AppTheme.primaryTeal,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  const Text(
-                    'قراءة علبة الدواء',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontFamily,
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.textPrimary,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'وجّه الكاميرا نحو علبة الدواء لقراءة الاسم التجاري والعلمي، الجرعات الموصى بها، ودواعي الاستعمال بدقة.',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontFamily,
-                      fontSize: 14,
-                      color: AppTheme.textSecondary,
-                      height: 1.5,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
+    return Builder(
+      builder: (context) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final titleColor = isDark ? Colors.white : AppTheme.textPrimary;
+        final subtitleColor = isDark ? const Color(0xFFCBD5E1) : AppTheme.textSecondary;
+        final circleBg = isDark ? const Color(0xFF0D3B40) : AppTheme.primaryContainer;
+        final accentColor = isDark ? AppTheme.secondaryTeal : AppTheme.primaryTeal;
+
+        return SingleChildScrollView(
+          key: const ValueKey('medicine_box_view'),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
                     children: [
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () => _handleCaptureAction(ImageSource.camera),
-                          icon: const Icon(Icons.photo_camera, size: 20),
-                          label: const Text('التقاط بالكاميرا'),
+                      Container(
+                        width: 72,
+                        height: 72,
+                        decoration: BoxDecoration(
+                          color: circleBg,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.medication_rounded,
+                          size: 38,
+                          color: accentColor,
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => _handleCaptureAction(ImageSource.gallery),
-                          icon: const Icon(Icons.photo_library, size: 20),
-                          label: const Text('من المعرض'),
+                      const SizedBox(height: 18),
+                      Text(
+                        'قراءة علبة الدواء',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontFamily,
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: titleColor,
                         ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'وجّه الكاميرا نحو علبة الدواء لقراءة الاسم التجاري والعلمي، الجرعات الموصى بها، ودواعي الاستعمال بدقة.',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontFamily,
+                          fontSize: 14,
+                          color: subtitleColor,
+                          height: 1.5,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 24),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: () => _handleCaptureAction(ImageSource.camera),
+                              icon: const Icon(Icons.photo_camera, size: 20),
+                              label: const Text('التقاط بالكاميرا'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => _handleCaptureAction(ImageSource.gallery),
+                              icon: const Icon(Icons.photo_library, size: 20),
+                              label: const Text('من المعرض'),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              _buildQuickTipsCard(
+                title: 'نصائح لتصوير مثالي للعلبة',
+                tips: const [
+                  'تأكد من وضوح اسم الدواء وتركيزه',
+                  'ضع العلبة تحت إضاءة جيدة وتجنب الانعكاسات',
+                  'أمسك الهاتف بثبات لتجنب تشوش الصورة',
                 ],
               ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          _buildQuickTipsCard(
-            title: 'نصائح لتصوير مثالي للعلبة',
-            tips: const [
-              'تأكد من وضوح اسم الدواء وتركيزه',
-              'ضع العلبة تحت إضاءة جيدة وتجنب الانعكاسات',
-              'أمسك الهاتف بثبات لتجنب تشوش الصورة',
+              const SizedBox(height: 18),
+              Center(
+                child: Text(
+                  'الإصدار $_appVersion',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontFamily,
+                    fontSize: 12,
+                    color: isDark ? const Color(0xFF94A3B8) : AppTheme.textMuted,
+                  ),
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 18),
-          Center(
-            child: Text(
-              'الإصدار $_appVersion',
-              style: const TextStyle(
-                fontFamily: AppTheme.fontFamily,
-                fontSize: 12,
-                color: AppTheme.textMuted,
-              ),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
   Widget _buildPrescriptionIdleView() {
-    return SingleChildScrollView(
-      key: const ValueKey('prescription_view'),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Card(
-            margin: EdgeInsets.zero,
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                children: [
-                  Container(
-                    width: 72,
-                    height: 72,
-                    decoration: const BoxDecoration(
-                      color: AppTheme.primaryContainer,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.receipt_long_rounded,
-                      size: 38,
-                      color: AppTheme.primaryTeal,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  const Text(
-                    'تحليل الروشتة الطبية',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontFamily,
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.textPrimary,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'صوّر الروشتة كاملة لقراءة أسماء الأدوية المكتوبة بخط الطبيب وتوضيح طريقة الاستخدام.',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontFamily,
-                      fontSize: 14,
-                      color: AppTheme.textSecondary,
-                      height: 1.5,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppTheme.warningOrangeBackground,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.warningOrangeBorder),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(
-                          Icons.warning_amber_rounded,
-                          color: AppTheme.warningOrange,
-                          size: 24,
-                        ),
-                        SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'الأدوية غير المؤكدة أو المقترحة تظهر ببطاقة برتقالية تحذيرية للتأكد منها مع الصيدلي.',
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontFamily,
-                              fontSize: 12,
-                              color: AppTheme.warningOrangeText,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
+    return Builder(
+      builder: (context) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final titleColor = isDark ? Colors.white : AppTheme.textPrimary;
+        final subtitleColor = isDark ? const Color(0xFFCBD5E1) : AppTheme.textSecondary;
+        final circleBg = isDark ? const Color(0xFF0D3B40) : AppTheme.primaryContainer;
+        final accentColor = isDark ? AppTheme.secondaryTeal : AppTheme.primaryTeal;
+        final warnBg = isDark ? const Color(0xFF381E08) : AppTheme.warningOrangeBackground;
+        final warnBorder = isDark ? const Color(0xFF9A3412) : AppTheme.warningOrangeBorder;
+        final warnIcon = isDark ? const Color(0xFFFB923C) : AppTheme.warningOrange;
+        final warnText = isDark ? const Color(0xFFFDBA74) : AppTheme.warningOrangeText;
+
+        return SingleChildScrollView(
+          key: const ValueKey('prescription_view'),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
                     children: [
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () => _handleCaptureAction(ImageSource.camera),
-                          icon: const Icon(Icons.photo_camera, size: 20),
-                          label: const Text('تصوير الروشتة'),
+                      Container(
+                        width: 72,
+                        height: 72,
+                        decoration: BoxDecoration(
+                          color: circleBg,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.receipt_long_rounded,
+                          size: 38,
+                          color: accentColor,
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => _handleCaptureAction(ImageSource.gallery),
-                          icon: const Icon(Icons.photo_library, size: 20),
-                          label: const Text('من المعرض'),
+                      const SizedBox(height: 18),
+                      Text(
+                        'تحليل الروشتة الطبية',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontFamily,
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: titleColor,
                         ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'صوّر الروشتة كاملة لقراءة أسماء الأدوية المكتوبة بخط الطبيب وتوضيح طريقة الاستخدام.',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontFamily,
+                          fontSize: 14,
+                          color: subtitleColor,
+                          height: 1.5,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: warnBg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: warnBorder),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.warning_amber_rounded,
+                              color: warnIcon,
+                              size: 24,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'الأدوية غير المؤكدة أو المقترحة تظهر بمؤشر ثقة منخفض للتأكد منها مع الصيدلي.',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontFamily,
+                                  fontSize: 12,
+                                  color: warnText,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: () => _handleCaptureAction(ImageSource.camera),
+                              icon: const Icon(Icons.photo_camera, size: 20),
+                              label: const Text('تصوير الروشتة'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => _handleCaptureAction(ImageSource.gallery),
+                              icon: const Icon(Icons.photo_library, size: 20),
+                              label: const Text('من المعرض'),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              _buildQuickTipsCard(
+                title: 'نصائح لقراءة دقيقة للروشتة',
+                tips: const [
+                  'صوّر الروشتة من الأعلى مباشرة بشكل مستوٍ',
+                  'تأكد من وضوح جميع الأسطر والأسماء',
+                  'راجع دائماً أي دواء مقترح مع الصيدلي قبل شرائه',
                 ],
               ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          _buildQuickTipsCard(
-            title: 'نصائح لقراءة دقيقة للروشتة',
-            tips: const [
-              'صوّر الروشتة من الأعلى مباشرة بشكل مستوٍ',
-              'تأكد من وضوح جميع الأسطر والأسماء',
-              'راجع دائماً أي دواء مقترح مع الصيدلي قبل شرائه',
+              const SizedBox(height: 18),
+              Center(
+                child: Text(
+                  'الإصدار $_appVersion',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontFamily,
+                    fontSize: 12,
+                    color: isDark ? const Color(0xFF94A3B8) : AppTheme.textMuted,
+                  ),
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 18),
-          Center(
-            child: Text(
-              'الإصدار $_appVersion',
-              style: const TextStyle(
-                fontFamily: AppTheme.fontFamily,
-                fontSize: 12,
-                color: AppTheme.textMuted,
-              ),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
   Widget _buildErrorCard() {
-    return Card(
-      margin: EdgeInsets.zero,
-      elevation: 2,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: AppTheme.dividerColor),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 72,
-                height: 72,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFFFEBEE),
-                  shape: BoxShape.circle,
+    return Builder(
+      builder: (context) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final borderColor = isDark ? const Color(0xFF334155) : AppTheme.dividerColor;
+        final iconCircleBg = isDark ? const Color(0xFF380E0E) : const Color(0xFFFFEBEE);
+        final iconFg = isDark ? AppTheme.confidenceLowDark : const Color(0xFFD32F2F);
+        final titleColor = isDark ? Colors.white : AppTheme.textPrimary;
+        final subtitleColor = isDark ? const Color(0xFFCBD5E1) : AppTheme.textSecondary;
+
+        return Card(
+          margin: EdgeInsets.zero,
+          elevation: 2,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: borderColor),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 72,
+                    height: 72,
+                    decoration: BoxDecoration(
+                      color: iconCircleBg,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.cloud_off_rounded,
+                      size: 38,
+                      color: iconFg,
+                    ),
+                  ),
                 ),
-                child: const Icon(
-                  Icons.cloud_off_rounded,
-                  size: 38,
-                  color: Color(0xFFD32F2F),
+                const SizedBox(height: 16),
+                Text(
+                  'تعذر إتمام التحليل',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontFamily,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: titleColor,
+                  ),
+                  textAlign: TextAlign.center,
                 ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'تعذر إتمام التحليل',
-              style: TextStyle(
-                fontFamily: AppTheme.fontFamily,
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.textPrimary,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              _errorMessage ??
-                  'حدث خطأ في الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت والمحاولة مجدداً.',
-              style: const TextStyle(
-                fontFamily: AppTheme.fontFamily,
-                fontSize: 14,
-                color: AppTheme.textSecondary,
-                height: 1.5,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: _openCaptureSheet,
-              icon: const Icon(Icons.refresh_rounded, size: 20),
-              label: const Text('إعادة المحاولة'),
-              style: ElevatedButton.styleFrom(
-                minimumSize: const Size.fromHeight(50),
-                backgroundColor: AppTheme.primaryTeal,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+                const SizedBox(height: 8),
+                Text(
+                  _errorMessage ??
+                      'حدث خطأ في الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت والمحاولة مجدداً.',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontFamily,
+                    fontSize: 14,
+                    color: subtitleColor,
+                    height: 1.5,
+                  ),
+                  textAlign: TextAlign.center,
                 ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton(
-              onPressed: _resetToIdle,
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                foregroundColor: AppTheme.primaryTeal,
-                side: const BorderSide(color: AppTheme.primaryTeal, width: 1.5),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+                const SizedBox(height: 24),
+                ElevatedButton.icon(
+                  onPressed: _retryLastUpload,
+                  icon: const Icon(Icons.refresh_rounded, size: 20),
+                  label: const Text('إعادة المحاولة'),
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(50),
+                    backgroundColor: AppTheme.primaryTeal,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
                 ),
-              ),
-              child: const Text('العودة للرئيسية'),
+                const SizedBox(height: 10),
+                OutlinedButton(
+                  onPressed: _resetToIdle,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    foregroundColor: isDark ? AppTheme.secondaryTeal : AppTheme.primaryTeal,
+                    side: BorderSide(
+                      color: isDark ? AppTheme.secondaryTeal : AppTheme.primaryTeal,
+                      width: 1.5,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: const Text('العودة للرئيسية'),
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
