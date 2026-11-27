@@ -1,5 +1,14 @@
 import { DashboardData } from './stats';
 
+export function escapeHtml(str: string): string {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function renderLoginPage(errorMessage?: string): string {
   return `<!DOCTYPE html>
 <html dir="rtl" lang="ar">
@@ -26,8 +35,8 @@ export function renderLoginPage(errorMessage?: string): string {
     <div class="logo">💊</div>
     <h1>دليلي الدوائي</h1>
     <p>لوحة التحكم والإحصائيات الخاصة بالمشرف</p>
-    ${errorMessage ? `<div class="error">${errorMessage}</div>` : ''}
-    <form method="GET" action="/admin">
+    ${errorMessage ? `<div class="error">${escapeHtml(errorMessage)}</div>` : ''}
+    <form method="POST" action="/admin">
       <input type="password" name="key" placeholder="أدخل مفتاح الإدارة السري" required autofocus autocomplete="off">
       <button type="submit">تسجيل الدخول</button>
     </form>
@@ -64,17 +73,18 @@ function renderFailuresTable(failuresByType: Record<string, number> = {}, totalF
         </tr>
       </thead>
       <tbody>
-        \${entries.map(([code, count]) => {
-          const info = labelMap[code] || { label: code, desc: 'خطأ تشغيلي مسجل' };
+        ${entries.map(([code, count]) => {
+          const safeCode = escapeHtml(code);
+          const info = labelMap[code] || { label: safeCode, desc: 'خطأ تشغيلي مسجل' };
           const pct = Math.round((count / totalFailures) * 100);
-          return \`
+          return `
             <tr style="border-bottom: 1px solid var(--border);">
-              <td style="padding: 8px 6px; font-weight: 600; color: var(--text-main);">\${info.label}</td>
-              <td style="padding: 8px 6px; color: var(--text-muted); font-size: 12px;">\${info.desc}</td>
-              <td style="padding: 8px 6px; text-align: center; font-weight: 700; color: var(--danger);">\${count}</td>
-              <td style="padding: 8px 6px; text-align: center; color: var(--text-muted);">\${pct}%</td>
+              <td style="padding: 8px 6px; font-weight: 600; color: var(--text-main);">${escapeHtml(info.label)}</td>
+              <td style="padding: 8px 6px; color: var(--text-muted); font-size: 12px;">${escapeHtml(info.desc)}</td>
+              <td style="padding: 8px 6px; text-align: center; font-weight: 700; color: var(--danger);">${count}</td>
+              <td style="padding: 8px 6px; text-align: center; color: var(--text-muted);">${pct}%</td>
             </tr>
-          \`;
+          `;
         }).join('')}
       </tbody>
     </table>
@@ -181,7 +191,10 @@ export function renderDashboardPage(data: DashboardData, adminKey: string): stri
         </div>
       </div>
       <div class="header-actions">
-        <a href="/admin?key=${encodeURIComponent(adminKey)}" class="btn-secondary">🔄 تحديث</a>
+        <form method="POST" action="/admin" style="display:inline;">
+          <input type="hidden" name="key" value="${escapeHtml(adminKey)}">
+          <button type="submit" class="btn-secondary">🔄 تحديث</button>
+        </form>
         <a href="/admin" class="btn-secondary">خروج</a>
       </div>
     </header>
@@ -285,7 +298,7 @@ export function renderDashboardPage(data: DashboardData, adminKey: string): stri
         <div class="split-box">
           <div class="split-title">أدوية غير مسجلة (Not Found)</div>
           <div class="split-count text-warning" id="m-lnf-not-found">${data.today.lnfNotFoundCount}</div>
-          <div class="metric-sub">خُفضت ثقتها درجة واحدة تلقائياً</div>
+          <div class="metric-sub">غير مسجلة في الدليل (تُحفظ قراءة النموذج كما هي)</div>
         </div>
       </div>
     </div>
@@ -417,13 +430,16 @@ export function renderDashboardPage(data: DashboardData, adminKey: string): stri
             'BAD_REQUEST_400': { label: 'طلب غير صالح (400)', desc: 'صورة غير صالحة أو خطأ في صيغة الطلب' },
             'UNKNOWN': { label: 'أخطاء غير مصنفة', desc: 'أخطاء سابقة لتسجيل الرموز' }
           };
+          var escHtml = function(s) {
+            return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+          };
           let html = '<table style="width: 100%; border-collapse: collapse; font-size: 13px; text-align: right;"><thead><tr style="border-bottom: 2px solid var(--border); color: var(--text-muted);"><th style="padding: 8px 6px;">نوع الخطأ</th><th style="padding: 8px 6px;">التفسير</th><th style="padding: 8px 6px; text-align: center;">العدد</th><th style="padding: 8px 6px; text-align: center;">النسبة</th></tr></thead><tbody>';
           entries.forEach(function(entry) {
             var code = entry[0];
             var count = entry[1];
             var info = labelMap[code] || { label: code, desc: 'خطأ تشغيلي مسجل' };
             var pct = Math.round((count / p.failureCount) * 100);
-            html += '<tr style="border-bottom: 1px solid var(--border);"><td style="padding: 8px 6px; font-weight: 600; color: var(--text-main);">' + info.label + '</td><td style="padding: 8px 6px; color: var(--text-muted); font-size: 12px;">' + info.desc + '</td><td style="padding: 8px 6px; text-align: center; font-weight: 700; color: var(--danger);">' + count + '</td><td style="padding: 8px 6px; text-align: center; color: var(--text-muted);">' + pct + '%</td></tr>';
+            html += '<tr style="border-bottom: 1px solid var(--border);"><td style="padding: 8px 6px; font-weight: 600; color: var(--text-main);">' + escHtml(info.label) + '</td><td style="padding: 8px 6px; color: var(--text-muted); font-size: 12px;">' + escHtml(info.desc) + '</td><td style="padding: 8px 6px; text-align: center; font-weight: 700; color: var(--danger);">' + Number(count) + '</td><td style="padding: 8px 6px; text-align: center; color: var(--text-muted);">' + Number(pct) + '%</td></tr>';
           });
           html += '</tbody></table>';
           failContainer.innerHTML = html;

@@ -814,5 +814,199 @@ describe('Cloudflare Worker (/worker/src/index.ts)', () => {
     expect(capturedBody.generationConfig.thinkingConfig).toBeUndefined();
     expect(capturedBody.generationConfig.temperature).toBeUndefined();
   });
+
+  it('includes X-Device-Id and X-Admin-Key in CORS Access-Control-Allow-Headers', async () => {
+    const request = new Request('https://worker.local/api/prescription', { method: 'OPTIONS' });
+    const response = await worker.fetch(request, {});
+    expect(response.status).toBe(204);
+    const allowHeaders = response.headers.get('Access-Control-Allow-Headers') || '';
+    expect(allowHeaders).toContain('X-Device-Id');
+    expect(allowHeaders).toContain('X-Admin-Key');
+  });
+
+  it('requires ADMIN_KEY secret for /api/stats and /admin without fallback default', async () => {
+    const reqStatsNoSecret = new Request('https://worker.local/api/stats?key=dalili-admin-2026');
+    const resStatsNoSecret = await worker.fetch(reqStatsNoSecret, {});
+    expect(resStatsNoSecret.status).toBe(500);
+
+    const reqAdminNoSecret = new Request('https://worker.local/admin?key=dalili-admin-2026');
+    const resAdminNoSecret = await worker.fetch(reqAdminNoSecret, {});
+    expect(resAdminNoSecret.status).toBe(500);
+
+    const reqStatsWrong = new Request('https://worker.local/api/stats?key=dalili-admin-2026');
+    const resStatsWrong = await worker.fetch(reqStatsWrong, { ADMIN_KEY: 'custom-secret-999' });
+    expect(resStatsWrong.status).toBe(401);
+  });
+
+  it('renders /admin failures table cleanly via POST without escaped template syntax', async () => {
+    const mockDb = {
+      prepare: (_sql: string) => ({
+        bind: (..._args: any[]) => ({ run: async () => ({}) }),
+        run: async () => ({}),
+        first: async () => ({
+          total_requests: 10,
+          box_count: 5,
+          prescription_count: 5,
+          details_count: 0,
+          success_count: 8,
+          failure_count: 2,
+          avg_response_time: 1200,
+          gemini_429_count: 1,
+          total_medicines_read: 12,
+          total_unclear_medicines: 1,
+          prescription_retry_needed: 1,
+          prescription_retry_improved: 1,
+          lnf_matched_count: 8,
+          lnf_corrected_count: 1,
+          lnf_not_found_count: 3,
+          hard_count: 2,
+          deep_improved_count: 1,
+          deep_avg_time: 3000,
+          active_users: 4,
+          feedback_total: 2,
+          feedback_correct: 2,
+          feedback_wrong: 0,
+          total_users: 4,
+          new_users_today: 1,
+          new_users_7d: 4
+        }),
+        all: async () => ({
+          results: [{ error_type: 'UPSTREAM_OVERLOADED_503', count: 2 }]
+        })
+      })
+    } as any;
+
+    const req = new Request('https://worker.local/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'key=strong-test-secret'
+    });
+    const res = await worker.fetch(req, { ADMIN_KEY: 'strong-test-secret', DB: mockDb });
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).not.toContain('\\${entries.map');
+    expect(html).toContain('ضغط مؤقت (Google 503)');
+    expect(html).not.toContain('خُفضت ثقتها درجة واحدة');
+  });
+
+  it('F02: does NOT attach LNF candidateHint to confirmed items, only unclear or suggested', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      return new Response(JSON.stringify({
+        candidates: [{
+          content: {
+            parts: [{
+              text: JSON.stringify({
+                is_clear: true,
+                retake_message: '',
+                confidence: 'medium',
+                evidence_text: 'Clear lines',
+                items: [
+                  {
+                    line_text_as_written: 'Xilon Syrup 4.5',
+                    is_confirmed: true,
+                    status: 'confirmed',
+                    medicine_name_ar: 'زيلون',
+                    medicine_name_en: 'Xilon Syrup 4.5',
+                    active_ingredient: '',
+                    confidence: 'medium',
+                    written_instructions: '5ml',
+                    short_explanation: ''
+                  },
+                  {
+                    line_text_as_written: 'Apis gel',
+                    is_confirmed: false,
+                    status: 'suggested',
+                    medicine_name_ar: '',
+                    medicine_name_en: 'Apis gel',
+                    active_ingredient: '',
+                    confidence: 'low',
+                    written_instructions: '',
+                    short_explanation: '',
+                    visible_letters: 'Apis gel',
+                    suggested_medicines: []
+                  }
+                ],
+                audio_summary: ''
+              })
+            }]
+          }
+        }]
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+
+    const req = new Request('https://worker.local/api/prescription', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: 'base64sample' })
+    });
+    const res = await worker.fetch(req, { GEMINI_API_KEY: 'test-key' });
+    expect(res.status).toBe(200);
+    const data = await res.json() as any;
+    expect(data.items[0].status).toBe('confirmed');
+    expect(data.items[0].suggested_medicines).toEqual([]);
+    expect(data.items[1].status).toBe('suggested');
+    expect(data.items[1].suggested_medicines.length).toBeGreaterThan(0);
+  });
+
+  it('only increments deep-mode KV quota after a successful Gemini answer, not on 503 failure', async () => {
+    const kvStore = new Map<string, string>();
+    const mockKv = {
+      get: async (k: string) => kvStore.get(k) ?? null,
+      put: async (k: string, v: string) => { kvStore.set(k, v); }
+    } as any;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      return new Response(JSON.stringify({ error: { message: 'Overloaded' } }), { status: 503 });
+    });
+
+    const failReq = new Request('https://worker.local/api/prescription', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-device-id': 'dev_quota_test' },
+      body: JSON.stringify({ image: 'base64sample', mode: 'prescription', deep: true })
+    });
+    const failRes = await worker.fetch(failReq, { GEMINI_API_KEY: 'test-key', CONFIG_KV: mockKv });
+    expect(failRes.status).toBe(503);
+    expect(kvStore.size).toBe(0);
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      return new Response(JSON.stringify({
+        candidates: [{
+          content: {
+            parts: [{
+              text: JSON.stringify({
+                is_clear: true,
+                retake_message: '',
+                confidence: 'high',
+                evidence_text: 'Clear',
+                items: [{
+                  line_text_as_written: 'Panadol 500mg',
+                  is_confirmed: true,
+                  status: 'confirmed',
+                  medicine_name_ar: 'بانادول',
+                  medicine_name_en: 'Panadol',
+                  active_ingredient: 'Paracetamol',
+                  confidence: 'high',
+                  written_instructions: '1x3',
+                  short_explanation: ''
+                }],
+                audio_summary: ''
+              })
+            }]
+          }
+        }]
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+
+    const okReq = new Request('https://worker.local/api/prescription', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-device-id': 'dev_quota_test' },
+      body: JSON.stringify({ image: 'base64sample', mode: 'prescription', deep: true })
+    });
+    const okRes = await worker.fetch(okReq, { GEMINI_API_KEY: 'test-key', CONFIG_KV: mockKv });
+    expect(okRes.status).toBe(200);
+    const keys = Array.from(kvStore.keys());
+    expect(keys.length).toBe(1);
+    expect(kvStore.get(keys[0])).toBe('1');
+  });
 });
 

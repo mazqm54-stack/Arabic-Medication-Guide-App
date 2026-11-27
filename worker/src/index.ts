@@ -1,6 +1,6 @@
 import type { D1Database, KVNamespace, ExecutionContext } from './types';
 import { recordRequest, recordFeedback, fetchDashboardData, fetchApiStats } from './stats';
-import { renderLoginPage, renderDashboardPage } from './admin_html';
+import { renderLoginPage, renderDashboardPage, escapeHtml } from './admin_html';
 import { matchLibyanMedicine, findClosestCandidates } from './libyan_matcher';
 
 export interface Env {
@@ -221,7 +221,7 @@ export const PRESCRIPTION_RESPONSE_SCHEMA = {
 const corsHeaders: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, X-Device-Id, X-Admin-Key',
   'Access-Control-Max-Age': '86400'
 };
 
@@ -510,9 +510,13 @@ export default {
       return jsonResponse({ success: true, message: 'شكراً لمشاركتك رأيك!' });
     }
 
-    // Part 2: Stats Endpoint (/api/stats - Protected by ADMIN_KEY)
+    // Part 2: Stats Endpoint (/api/stats - Protected by ADMIN_KEY secret)
     if (request.method === 'GET' && url.pathname === '/api/stats') {
-      const expectedKey = (env.ADMIN_KEY || 'dalili-admin-2026').trim();
+      const expectedKey = (env.ADMIN_KEY || '').trim();
+      if (!expectedKey) {
+        return jsonResponse({ error: 'SERVER_CONFIGURATION_ERROR', message: 'مفتاح الإدارة غير مهيأ على الخادم' }, 500);
+      }
+
       const authKey = (
         url.searchParams.get('key') ||
         url.searchParams.get('admin_key') ||
@@ -537,18 +541,44 @@ export default {
       }
     }
 
-    // Part 4: Admin Dashboard (/admin - Protected by ADMIN_KEY)
-    if (request.method === 'GET' && url.pathname === '/admin') {
-      const expectedKey = (env.ADMIN_KEY || 'dalili-admin-2026').trim();
-      const queryKey = (url.searchParams.get('key') || '').trim();
+    // Part 4: Admin Dashboard (/admin - Protected by ADMIN_KEY secret)
+    if ((request.method === 'GET' || request.method === 'POST') && url.pathname === '/admin') {
+      const expectedKey = (env.ADMIN_KEY || '').trim();
+      if (!expectedKey) {
+        return new Response('<h3>مفتاح الإدارة (ADMIN_KEY) غير مهيأ كسر على الخادم.</h3>', {
+          status: 500,
+          headers: { 'Content-Type': 'text/html; charset=utf-8' }
+        });
+      }
 
-      if (!queryKey) {
+      let providedKey = (
+        request.headers.get('x-admin-key') ||
+        (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '') ||
+        url.searchParams.get('key') ||
+        ''
+      ).trim();
+
+      if (request.method === 'POST' && !providedKey) {
+        try {
+          const contentType = (request.headers.get('content-type') || '').toLowerCase();
+          if (contentType.includes('application/x-www-form-urlencoded')) {
+            const formText = await request.text();
+            const params = new URLSearchParams(formText);
+            providedKey = (params.get('key') || '').trim();
+          } else if (contentType.includes('application/json')) {
+            const jsonBody: any = await request.json();
+            providedKey = String(jsonBody?.key || '').trim();
+          }
+        } catch {}
+      }
+
+      if (!providedKey) {
         return new Response(renderLoginPage(), {
           headers: { 'Content-Type': 'text/html; charset=utf-8' }
         });
       }
 
-      if (queryKey !== expectedKey) {
+      if (providedKey !== expectedKey) {
         return new Response(renderLoginPage('مفتاح الإدارة غير صحيح. يرجى المحاولة مجدداً.'), {
           status: 401,
           headers: { 'Content-Type': 'text/html; charset=utf-8' }
@@ -569,7 +599,7 @@ export default {
         });
       } catch (err: any) {
         console.error('[Worker] Error loading admin dashboard:', err);
-        return new Response(`<h3>حدث خطأ أثناء تحميل لوحة التحكم: ${err?.message || err}</h3>`, {
+        return new Response(`<h3>حدث خطأ أثناء تحميل لوحة التحكم: ${escapeHtml(String(err?.message || err))}</h3>`, {
           status: 500,
           headers: { 'Content-Type': 'text/html; charset=utf-8' }
         });
@@ -773,6 +803,9 @@ export default {
     const isLite = /lite/i.test(model);
 
     // Deep Mode daily rate limit check (max 5 per device per calendar day)
+    // Quota is only incremented AFTER a successful Gemini response.
+    let deepQuotaKey = '';
+    let deepQuotaCount = 0;
     if (mode === 'prescription' && isDeep && env.CONFIG_KV) {
       const todayStr = new Date().toISOString().slice(0, 10);
       const kvKey = `deep_limit_${deviceId}_${todayStr}`;
@@ -812,11 +845,8 @@ export default {
         );
       }
 
-      try {
-        await env.CONFIG_KV.put(kvKey, String(deepCount + 1), { expirationTtl: 86400 });
-      } catch (kvErr) {
-        console.warn('[KV] Failed to update deep limit:', kvErr);
-      }
+      deepQuotaKey = kvKey;
+      deepQuotaCount = deepCount;
     }
 
     const { image, mimeType = 'image/jpeg' } = body || {};
@@ -1311,8 +1341,12 @@ export default {
               }
             } else {
               notFoundCount++;
-              // If candidate exists but was not replaced, attach as hint only
-              if (match.candidateHint && (!item.suggested_medicines || item.suggested_medicines.length === 0)) {
+              // F02: Only attach candidate hints to unclear or suggested lines, never to confirmed items
+              if (
+                (item.status === 'unclear' || item.status === 'suggested') &&
+                match.candidateHint &&
+                (!item.suggested_medicines || item.suggested_medicines.length === 0)
+              ) {
                 item.suggested_medicines = [{ name_en: match.candidateHint, confidence: 'low' }];
               }
             }
@@ -1516,6 +1550,15 @@ export default {
         const medsCount = updatedItems.length;
         const uncCount = updatedItems.filter((i: any) => i.status === 'unclear' || i.confidence === 'low').length;
         const isHard = hasLowConfidence;
+
+        // Increment deep-mode daily quota ONLY after a successful Gemini answer
+        if (isDeep && env.CONFIG_KV && deepQuotaKey) {
+          try {
+            await env.CONFIG_KV.put(deepQuotaKey, String(deepQuotaCount + 1), { expirationTtl: 86400 });
+          } catch (kvErr) {
+            console.warn('[KV] Failed to update deep limit after success:', kvErr);
+          }
+        }
 
         return logAndReturn(
           jsonResponse({

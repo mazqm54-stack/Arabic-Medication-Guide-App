@@ -55,3 +55,6 @@ screenshots/
 
 worker/.wrangler/
 data/
+telegram_tool/raw_benchmark_responses*.json
+telegram_tool/__pycache__/
+dalili-telegram-set/
