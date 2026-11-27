@@ -2,14 +2,17 @@ import dataset from './libyan_drugs_data.json';
 
 export interface LibyanDrugMatch {
   matched: boolean;
-  matchType?: 'exact_brand' | 'exact_generic' | 'exact_arabic' | 'fuzzy_brand' | 'fuzzy_generic';
+  isExact: boolean;
+  nameReplaced: boolean;
+  matchType?: 'exact_brand' | 'exact_generic' | 'exact_arabic' | 'replaced_fuzzy_brand' | 'replaced_fuzzy_generic';
   correctedNameEn: string;
+  candidateHint?: string;
   genericNameEn: string;
   arabicName: string;
   libyanBrands: string[];
   forms: string[];
   distance?: number;
-  confidenceAdjustment: 'boost' | 'demote' | 'keep';
+  confidenceAdjustment: 'keep';
   isMalformed?: boolean;
 }
 
@@ -113,6 +116,10 @@ export function levenshteinDistance(a: string, b: string): number {
   return row[b.length];
 }
 
+/**
+ * Checks if a medicine name is physically malformed.
+ * Rule 4: Remove the "malformed" shortcut unless the name has fewer than 3 letters.
+ */
 export function isMalformedName(name: string): boolean {
   if (!name || typeof name !== 'string') return true;
   const clean = name.trim();
@@ -121,23 +128,21 @@ export function isMalformedName(name: string): boolean {
     const validShort = new Set(['gtn', 'asa', 'ors', 'kcl', 'bca', 'dha', 'epa']);
     return !validShort.has(clean.toLowerCase());
   }
-
-  // 4 or more consecutive identical characters
-  if (/(.)\1{3,}/.test(clean)) return true;
-
-  // Excessive consecutive consonants (6+)
-  const stripped = clean.toLowerCase().replace(/[^a-z]/g, '');
-  if (/[bcdfghjklmnpqrstvwxyz]{6,}/.test(stripped)) return true;
-
   return false;
 }
 
 /**
  * Matches an input medicine name against the Libyan National Formulary database.
- * Follows strict safety rules:
- * 1. Exact match on brand or generic
- * 2. Strict fuzzy match based on length (<=4: exact only, 5-7: dist<=1, 8+: dist<=2)
- * 3. Never forces doubtful matches
+ * Follows strict decoupled safety rules:
+ * 1. The matcher must NEVER raise or lower confidence (confidenceAdjustment is always 'keep').
+ * 2. The directory only ENRICHES (generic name, Arabic name, trade names, available forms) when the match is exact.
+ * 3. Name replacement is allowed only if ALL are true:
+ *    - edit distance is 1
+ *    - the Gemini name has at least 6 letters
+ *    - the first letter is the same
+ *    - there is exactly ONE candidate
+ *    Otherwise keep Gemini's reading unchanged (attach candidate as hint only).
+ * 4. A name not found in the directory must NOT be demoted and must NOT become "unclear" unless Gemini itself said unclear.
  */
 export function matchLibyanMedicine(
   nameEn: string,
@@ -148,18 +153,19 @@ export function matchLibyanMedicine(
   const strippedEn = stripStrengthAndForm(normEn);
   const normAr = normalizeArabic(nameAr || '');
   const normActive = normalizeEnglish(activeIngredient || '');
+  const malformed = isMalformedName(nameEn);
 
-  // 1. Exact match on Generic (preferred if input is an INN)
+  // 1. Exact match on Generic (after stripping strength/form/direction)
   let candidateGenericKey = (normEn && genericsMap[normEn]) ? normEn : null;
-  let genericMatchedViaStripped = false;
   if (!candidateGenericKey && strippedEn && genericsMap[strippedEn]) {
     candidateGenericKey = strippedEn;
-    genericMatchedViaStripped = true;
   }
   if (candidateGenericKey) {
     const gEntry = genericsMap[candidateGenericKey];
     return {
       matched: true,
+      isExact: true,
+      nameReplaced: false,
       matchType: 'exact_generic',
       correctedNameEn: gEntry.i,
       genericNameEn: gEntry.i,
@@ -167,16 +173,15 @@ export function matchLibyanMedicine(
       libyanBrands: gEntry.b || [],
       forms: gEntry.f || [],
       distance: 0,
-      confidenceAdjustment: genericMatchedViaStripped ? 'keep' : 'boost'
+      confidenceAdjustment: 'keep',
+      isMalformed: malformed
     };
   }
 
-  // 2. Exact match on Brand
+  // 2. Exact match on Brand (after stripping strength/form/direction)
   let candidateBrandKey = (normEn && brandsMap[normEn]) ? normEn : null;
-  let brandMatchedViaStripped = false;
   if (!candidateBrandKey && strippedEn && brandsMap[strippedEn]) {
     candidateBrandKey = strippedEn;
-    brandMatchedViaStripped = true;
   }
   if (candidateBrandKey) {
     const bEntry = brandsMap[candidateBrandKey];
@@ -186,6 +191,8 @@ export function matchLibyanMedicine(
 
     return {
       matched: true,
+      isExact: true,
+      nameReplaced: false,
       matchType: 'exact_brand',
       correctedNameEn: bEntry.b,
       genericNameEn: gEntry?.i || genName,
@@ -193,7 +200,8 @@ export function matchLibyanMedicine(
       libyanBrands: gEntry?.b && gEntry.b.length > 0 ? gEntry.b : [bEntry.b],
       forms: bEntry.f && bEntry.f.length > 0 ? bEntry.f : (gEntry?.f || []),
       distance: 0,
-      confidenceAdjustment: brandMatchedViaStripped ? 'keep' : 'boost'
+      confidenceAdjustment: 'keep',
+      isMalformed: malformed
     };
   }
 
@@ -202,6 +210,8 @@ export function matchLibyanMedicine(
     const gEntry = genericsMap[normActive];
     return {
       matched: true,
+      isExact: true,
+      nameReplaced: false,
       matchType: 'exact_generic',
       correctedNameEn: nameEn, // keep user's brand name
       genericNameEn: gEntry.i,
@@ -209,7 +219,8 @@ export function matchLibyanMedicine(
       libyanBrands: gEntry.b || [],
       forms: gEntry.f || [],
       distance: 0,
-      confidenceAdjustment: 'boost'
+      confidenceAdjustment: 'keep',
+      isMalformed: malformed
     };
   }
 
@@ -219,6 +230,8 @@ export function matchLibyanMedicine(
     const gEntry = genericsMap[gKey];
     return {
       matched: true,
+      isExact: true,
+      nameReplaced: false,
       matchType: 'exact_arabic',
       correctedNameEn: gEntry.i,
       genericNameEn: gEntry.i,
@@ -226,94 +239,121 @@ export function matchLibyanMedicine(
       libyanBrands: gEntry.b || [],
       forms: gEntry.f || [],
       distance: 0,
-      confidenceAdjustment: 'boost'
+      confidenceAdjustment: 'keep',
+      isMalformed: malformed
     };
   }
 
-  // 5. Strict Fuzzy Matching
+  // 5. Non-Exact: Check Rule 3 for name replacement
+  // Allowed ONLY if ALL are true:
+  // - edit distance is 1
+  // - Gemini name has at least 6 letters
+  // - first letter is the same
+  // - exactly ONE candidate exists
   const queryKey = strippedEn || normEn;
-  const isStrippedFuzzy = Boolean(strippedEn && strippedEn !== normEn);
-  // Only attempt if length >= 5
-  if (queryKey.length >= 5) {
-    const maxAllowedDist = queryKey.length >= 8 ? 2 : 1;
 
-    let bestDist = 999;
-    let bestType: 'brand' | 'generic' | null = null;
-    let bestKey: string | null = null;
+  if (queryKey.length >= 6) {
+    const firstChar = queryKey[0].toLowerCase();
+    const candidateMap = new Map<string, { name: string; type: 'brand' | 'generic'; genericName?: string; arabicName?: string }>();
 
-    // Search brands
+    // Search brands with distance === 1 and same first letter
     for (const bKey of allBrandKeys) {
-      if (Math.abs(bKey.length - queryKey.length) > maxAllowedDist) continue;
-      const d = levenshteinDistance(queryKey, bKey);
-      if (d <= maxAllowedDist && d < bestDist) {
-        bestDist = d;
-        bestType = 'brand';
-        bestKey = bKey;
-        if (d === 1 && queryKey.length < 8) break; // optimal for short
-      }
-    }
-
-    // Search generics if distance is not already 1
-    if (bestDist > 1) {
-      for (const gKey of allGenericKeys) {
-        if (Math.abs(gKey.length - queryKey.length) > maxAllowedDist) continue;
-        const d = levenshteinDistance(queryKey, gKey);
-        if (d <= maxAllowedDist && d < bestDist) {
-          bestDist = d;
-          bestType = 'generic';
-          bestKey = gKey;
+      if (bKey && bKey[0].toLowerCase() === firstChar && Math.abs(bKey.length - queryKey.length) <= 1) {
+        if (levenshteinDistance(queryKey, bKey) === 1) {
+          const bEntry = brandsMap[bKey];
+          const genName = bEntry.g[0] || '';
+          const gKey = normalizeEnglish(genName);
+          const gEntry = genericsMap[gKey];
+          candidateMap.set(bEntry.b.toLowerCase(), {
+            name: bEntry.b,
+            type: 'brand',
+            genericName: gEntry?.i || genName,
+            arabicName: gEntry?.a || ''
+          });
         }
       }
     }
 
-    if (bestKey && bestDist <= maxAllowedDist) {
-      if (bestType === 'brand') {
-        const bEntry = brandsMap[bestKey];
-        const genName = bEntry.g[0] || '';
-        const gKey = normalizeEnglish(genName);
-        const gEntry = genericsMap[gKey];
+    // Search generics with distance === 1 and same first letter
+    for (const gKey of allGenericKeys) {
+      if (gKey && gKey[0].toLowerCase() === firstChar && Math.abs(gKey.length - queryKey.length) <= 1) {
+        if (levenshteinDistance(queryKey, gKey) === 1) {
+          const gEntry = genericsMap[gKey];
+          if (!candidateMap.has(gEntry.i.toLowerCase())) {
+            candidateMap.set(gEntry.i.toLowerCase(), {
+              name: gEntry.i,
+              type: 'generic',
+              genericName: gEntry.i,
+              arabicName: gEntry.a || ''
+            });
+          }
+        }
+      }
+    }
 
-        return {
-          matched: true,
-          matchType: 'fuzzy_brand',
-          correctedNameEn: bEntry.b,
-          genericNameEn: gEntry?.i || genName,
-          arabicName: gEntry?.a || nameAr || '',
-          libyanBrands: gEntry?.b || [bEntry.b],
-          forms: bEntry.f || (gEntry?.f || []),
-          distance: bestDist,
-          confidenceAdjustment: isStrippedFuzzy ? 'keep' : 'boost'
-        };
-      } else {
-        const gEntry = genericsMap[bestKey];
-        return {
-          matched: true,
-          matchType: 'fuzzy_generic',
-          correctedNameEn: gEntry.i,
-          genericNameEn: gEntry.i,
-          arabicName: gEntry.a || nameAr || '',
-          libyanBrands: gEntry.b || [],
-          forms: gEntry.f || [],
-          distance: bestDist,
-          confidenceAdjustment: isStrippedFuzzy ? 'keep' : 'boost'
-        };
+    const uniqueCandidates = Array.from(candidateMap.values());
+
+    if (uniqueCandidates.length === 1) {
+      // Exactly ONE candidate found satisfying all Rule 3 conditions!
+      const single = uniqueCandidates[0];
+      return {
+        matched: true,
+        isExact: false,
+        nameReplaced: true,
+        matchType: single.type === 'brand' ? 'replaced_fuzzy_brand' : 'replaced_fuzzy_generic',
+        correctedNameEn: single.name,
+        candidateHint: single.name,
+        genericNameEn: single.genericName || '',
+        arabicName: single.arabicName || nameAr || '',
+        libyanBrands: [], // Do NOT enrich forms/brands on non-exact match!
+        forms: [],
+        distance: 1,
+        confidenceAdjustment: 'keep',
+        isMalformed: malformed
+      };
+    } else if (uniqueCandidates.length > 1) {
+      // Ambiguous (multiple candidates): keep Gemini name, attach first as hint
+      return {
+        matched: false,
+        isExact: false,
+        nameReplaced: false,
+        correctedNameEn: nameEn,
+        candidateHint: uniqueCandidates[0].name,
+        genericNameEn: activeIngredient || '',
+        arabicName: nameAr || '',
+        libyanBrands: [],
+        forms: [],
+        confidenceAdjustment: 'keep',
+        isMalformed: malformed
+      };
+    }
+  }
+
+  // 6. NOT MATCHED & NO REPLACEMENT
+  // Search if any close candidate exists for hint only (dist <= 2)
+  let hint: string | undefined = undefined;
+  if (queryKey.length >= 4) {
+    for (const bKey of allBrandKeys) {
+      if (Math.abs(bKey.length - queryKey.length) <= 2) {
+        if (levenshteinDistance(queryKey, bKey) <= 2) {
+          hint = brandsMap[bKey].b;
+          break;
+        }
       }
     }
   }
 
-  // 6. NOT MATCHED:
-  // "If NOT matched: do NOT automatically return 'unclear', because the directory may not list every medicine in pharmacies.
-  // Lower confidence by one level only and keep Gemini's reading. Return 'unclear' only when the name also looks malformed."
-  const malformed = isMalformedName(nameEn);
-
   return {
     matched: false,
+    isExact: false,
+    nameReplaced: false,
     correctedNameEn: nameEn,
+    candidateHint: hint,
     genericNameEn: activeIngredient || '',
     arabicName: nameAr || '',
     libyanBrands: [],
     forms: [],
-    confidenceAdjustment: 'demote',
+    confidenceAdjustment: 'keep',
     isMalformed: malformed
   };
 }

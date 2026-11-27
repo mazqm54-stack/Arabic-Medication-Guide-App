@@ -1,24 +1,27 @@
-## 2026-10-29T15:48:01Z
-You are Explorer 1 conducting the survey for Requirement R1 (Native Camera Integration).
-Your working directory is: c:\Users\PC\Documents\antigravity\fervent-mendel\.agents\teamwork\teamwork_explorer_survey_1
-Read ORIGINAL_REQUEST.md at: c:\Users\PC\Documents\antigravity\fervent-mendel\.agents\teamwork\ORIGINAL_REQUEST.md before doing anything.
+# DISPATCH — Toolchain Explorer
 
-Survey objective:
-1. Investigate the client codebase in src/ to see how camera capture is implemented:
-   - Identify existing camera buttons, inputs (specifically checking for <input type="file">), and components handling image capture/selection.
-   - Check how @capacitor/camera is imported and used, and where the main button ("صوّر علبة الدواء الآن") and photo gallery picker are located.
-   - Determine how to ensure the main button uses CameraSource.Camera (rear camera) without any <input type="file">, and how to make the photo gallery a separate secondary button using CameraSource.Photos.
-2. Investigate android/app/src/main/AndroidManifest.xml:
-   - Check if android.permission.CAMERA is declared.
-   - Check if android.hardware.camera is declared with android:required="false".
-   - Check any other permissions or camera configurations.
-3. Investigate Capacitor camera runtime permissions:
-   - How permissions are requested and handled at runtime in Capacitor (e.g. Camera.checkPermissions(), Camera.requestPermissions()).
-   - How to handle user denial or permission granting gracefully in Android.
-4. Verify capacitor.config.ts and Android project sync status.
+**Task**: Investigate Flutter SDK and Android Build Environment for Requirement R1 & R4.
+**Working Directory**: c:\Users\PC\Documents\antigravity\fervent-mendel\.agents\teamwork\teamwork_explorer_survey_1\
+**Original Request**: c:\Users\PC\Documents\antigravity\fervent-mendel\.agents\teamwork\ORIGINAL_REQUEST.md
 
-Write your findings and actionable implementation plan in:
-c:\Users\PC\Documents\antigravity\fervent-mendel\.agents\teamwork\teamwork_explorer_survey_1\survey_camera.md
-Write your handoff report in:
-c:\Users\PC\Documents\antigravity\fervent-mendel\.agents\teamwork\teamwork_explorer_survey_1\handoff.md
-Send a completion message back to the orchestrator with a summary of findings and the path to your report.
+Investigate:
+1. `C:\flutter` directory contents, version, flutter.bat presence.
+2. System PATH and current command availability for flutter, dart, adb, java/jdk, android sdk.
+3. Android SDK location (e.g. `C:\Users\PC\AppData\Local\Android\Sdk` or similar), cmdline-tools, platform-tools, build-tools, platforms.
+4. Java / JDK version and `JAVA_HOME` configuration.
+5. What command/steps are required to configure Flutter in PATH, accept licenses (`flutter doctor --android-licenses`), and verify `flutter doctor`.
+6. Output a detailed report to `handoff.md` in your working directory.
+
+## 2026-11-07T16:43:07Z
+From: 0f9c5932-3040-456f-a55f-9b5d9b4fcd84
+You are a Toolchain Explorer working on Requirement R1 and R4 of the Arabic medication guide rebuild project.
+Working directory: c:\Users\PC\Documents\antigravity\fervent-mendel\.agents\teamwork\teamwork_explorer_survey_1\
+Original request path: c:\Users\PC\Documents\antigravity\fervent-mendel\.agents\teamwork\ORIGINAL_REQUEST.md
+Please read ORIGINAL_REQUEST.md and your DISPATCH.md at c:\Users\PC\Documents\antigravity\fervent-mendel\.agents\teamwork\teamwork_explorer_survey_1\DISPATCH.md.
+Investigate:
+1. Check `C:\flutter` directory contents, version, flutter.bat presence.
+2. Check system PATH and current command availability for flutter, dart, adb, java/jdk, android sdk tools.
+3. Check Android SDK location (e.g. C:\Users\PC\AppData\Local\Android\Sdk or similar), cmdline-tools, platform-tools, build-tools, platforms.
+4. Check Java / JDK installation and JAVA_HOME configuration.
+5. Determine exact steps to configure Flutter in PATH, accept licenses (`flutter doctor --android-licenses`), and verify `flutter doctor`.
+6. Write a comprehensive report to `handoff.md` in your working directory and notify with send_message.

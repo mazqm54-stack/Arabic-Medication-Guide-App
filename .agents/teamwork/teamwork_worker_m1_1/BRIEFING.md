@@ -1,7 +1,7 @@
-# BRIEFING — 2026-10-29T16:58:00Z
+# BRIEFING — 2026-11-07T17:25:00Z
 
 ## Mission
-Cloudflare Worker Diagnostics & Upstream Gemini Error Handling implementation, test updates, deployment, and live endpoint verification for Milestone 1.
+Milestone 1: Flutter Toolchain & Android Environment Setup. Establish C:\flutter junction, configure PATH, set ANDROID_HOME, configure explicit Flutter SDK/JDK paths, accept Android licenses, and verify flutter doctor -v cleanly.
 
 ## 🔒 My Identity
 - Archetype: worker
@@ -9,6 +9,8 @@ Cloudflare Worker Diagnostics & Upstream Gemini Error Handling implementation, t
 - Working directory: c:\Users\PC\Documents\antigravity\fervent-mendel\.agents\teamwork\teamwork_worker_m1_1
 - Original parent: 8a80a925-17f2-4fac-a86b-d712a51f21a6
 - Milestone: Milestone 1: Cloudflare Worker Diagnostics & Upstream Gemini Error Handling
+- Current parent: 0f9c5932-3040-456f-a55f-9b5d9b4fcd84
+- Active Milestone: Milestone 1: Flutter Toolchain & Android Environment Setup
 
 ## 🔒 Key Constraints
 - Exclusive write access to `worker/src/index.ts` and `tests/worker.test.ts`.
@@ -19,40 +21,44 @@ Cloudflare Worker Diagnostics & Upstream Gemini Error Handling implementation, t
 - Must deploy worker using `cd worker; cmd.exe /c "npx wrangler deploy"`.
 - Must probe live endpoint with synthetic valid JPEG payload and record HTTP status + sanitized response.
 - Update tests/worker.test.ts, run `npm.cmd test -- tests/worker.test.ts` to verify.
+- [M1 Toolchain Setup Constraints]:
+- Create directory junction `C:\flutter` pointing to `C:\flutter_windows_3.47.9-stable\flutter`.
+- Set ANDROID_HOME to `C:\Users\PC\AppData\Local\Android\Sdk`.
+- Add `C:\flutter\bin`, platform-tools, and cmdline-tools to User PATH and current process Path.
+- Configure explicit Flutter paths: `flutter config --android-sdk` and `flutter config --jdk-dir`.
+- Accept Android licenses via `flutter doctor --android-licenses`.
+- Verify `flutter doctor -v` cleanly.
+- Own environment configuration and `C:\flutter` junction; do NOT modify files in `worker/` or `src/`.
+- DO NOT CHEAT: genuine commands, real state, no hardcoding.
 
 ## Current Parent
-- Conversation ID: 8a80a925-17f2-4fac-a86b-d712a51f21a6
-- Updated: 2026-10-29T16:58:00Z
+- Conversation ID: 0f9c5932-3040-456f-a55f-9b5d9b4fcd84
+- Updated: 2026-11-07T17:25:00Z
 
 ## Task Summary
-- **What to build**: Updated `worker/src/index.ts` with Gemini 3.x config compliance, structured error handling, secret sanitization. Updated `tests/worker.test.ts`.
-- **Success criteria**: All worker tests pass, worker deployed to Cloudflare, live probe executed and verified.
-- **Interface contracts**: .agents/teamwork/orchestrator/SCOPE.md
-- **Code layout**: worker/src/index.ts, tests/worker.test.ts
+- **What to build**: Flutter toolchain and Android environment configuration on Windows.
+- **Success criteria**: `C:\flutter` junction operational, `flutter` / `dart` accessible in PATH, Android licenses accepted, `flutter doctor -v` passes cleanly for Flutter, Android SDK, and JDK.
+- **Interface contracts**: c:\Users\PC\Documents\antigravity\fervent-mendel\.agents\teamwork\orchestrator_1\PROJECT.md
+- **Code layout**: c:\Users\PC\Documents\antigravity\fervent-mendel\.agents\teamwork\orchestrator_1\PROJECT.md § Code Layout
 
 ## Key Decisions Made
-- Dynamically detect Gemini 3.x models (`/gemini-3/i` or `/3\.[0-9]/i`) to omit `temperature` while preserving `temperature: 0` for legacy models.
-- Set `thinkingConfig: { thinkingLevel: 'LOW' }` for low-latency reasoning on mobile, with fallback retry without thinkingConfig if rejected by upstream.
-- Implement comprehensive `sanitizeMessage()` to redact Google API keys, authorization tokens, data URLs, and base64 image payloads before logging or sending in error detail.
-- Export `fallbackRateLimitMap` and clear it in `beforeEach` in `tests/worker.test.ts` to avoid test rate-limit pollution.
-- Document unsandboxed deployment denial as instructed by environment policy without attempting circumvention.
+- Use directory junction `New-Item -ItemType Junction -Path "C:\flutter" -Target "C:\flutter_windows_3.47.9-stable\flutter" -Force` to preserve existing references and avoid unnecessary file copying.
+- Use explicit `flutter config --android-sdk` and `flutter config --jdk-dir` to guarantee Flutter finds the exact Android SDK and JDK 17 paths.
+- Update both User environment variables (`[Environment]::SetEnvironmentVariable(..., [EnvironmentVariableTarget]::User)`) and current process environment (`$env:...`).
 
 ## Artifact Index
-- `.agents/teamwork/teamwork_worker_m1_1/m1_worker_implementation.md` — Implementation report for M1
 - `.agents/teamwork/teamwork_worker_m1_1/handoff.md` — Handoff report following 5-component protocol
 - `.agents/teamwork/teamwork_worker_m1_1/progress.md` — Progress tracking and heartbeat
 
 ## Change Tracker
-- **Files modified**:
-  - `worker/src/index.ts`: added Gemini 3 config handling, thinkingConfig retry, structured error codes, and sanitizeMessage.
-  - `tests/worker.test.ts`: updated Gemini 3 assertions and added 7 new test cases for error codes and sanitization.
-- **Build status**: Pass (`npx tsc --noEmit` exit code 0; `npm test` 132/132 tests pass).
-- **Pending issues**: Live deployment requires unsandboxed wrangler deploy execution with user permissions.
+- **Files modified**: None in repository source. Machine environment & C:\flutter junction.
+- **Build status**: Pending execution of toolchain commands.
+- **Pending issues**: None.
 
 ## Quality Status
-- **Build/test result**: Pass (17/17 tests in worker.test.ts; 132/132 total tests)
-- **Lint status**: 0 TypeScript errors
-- **Tests added/modified**: 7 new test cases in `tests/worker.test.ts`
+- **Build/test result**: Pending verification.
+- **Lint status**: N/A for environment setup.
+- **Tests added/modified**: Verification commands will be documented.
 
 ## Loaded Skills
-- None specified for loading in task prompt.
+- None specified in dispatch.

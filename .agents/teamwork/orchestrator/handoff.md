@@ -1,111 +1,108 @@
-# Handoff Report: Production Upgrade of Dalili Medication Guide (دليلي الدوائي)
+# Handoff Report: Visual Look & UX Redesign of Dalili Medication Guide (دليلي الدوائي)
 
-**Author**: Orchestrator (`be14d828-8b13-435b-929b-e3dd3fbf5ac6`)  
-**Parent Agent**: Sentinel Parent (`e8a2b200-a3c8-44e3-8bf6-97238e80f268`)  
-**Date**: 2026-11-01T01:18:00Z  
-**Scope**: Full Production Upgrade (Requirements R1 through R5, Features F01 through F28)  
-**Status**: COMPLETE (100% Gates Passed, 1,042/1,042 Tests Green, Zero Secrets)
-
----
-
-## 1. Observation
-
-All 5 core milestones and the dual E2E testing track have been fully executed, tested, and certified:
-
-1. **Milestone M1 (Cloudflare Worker Backend Upgrade)**:
-   - Added `/api/prescription` endpoint and `mode: "prescription"`.
-   - Environment variable configuration for `GEMINI_MODEL_PRESCRIPTION="gemini-3.8-flash"` with `thinkingConfig: { thinkingLevel: 'LOW' }`.
-   - 25s `AbortController` in Worker returning HTTP 504 `UPSTREAM_TIMEOUT`.
-   - Box prompt Rule 6 updated to permit general common usage while forbidding individual dosage advice.
-   - All verifiers (Worker M1, Reviewers 1 & 2, Challengers 1 & 2, Forensic Auditor) certified APPROVE and CLEAN.
-
-2. **Milestone M2 (Client Data Layer, Compression & Services)**:
-   - Types updated in `src/types/index.ts` (`usage_source: 'printed' | 'common'`, `PrescriptionItem`, `PrescriptionAnalysisResult`, `ActiveTab`).
-   - Dual-mode image compression in `src/utils/imageProcessor.ts`: 1024px/0.7 JPEG for medicine boxes, 1600px/0.8 JPEG for prescriptions.
-   - Client-side 30s timeout handler in `src/services/geminiVision.ts`.
-   - In-memory fallback and quota management in `src/services/detailsCache.ts`.
-   - All verifiers certified APPROVE and CLEAN (954 tests passing).
-
-3. **Milestone M3 (Native App Shell, RTL Bottom Navigation & Home Screen)**:
-   - Strict RTL 5-tab bottom navigation bar (`الرئيسية`, `أدويتي`, `صوّر` center raised teal button, `الروشتة`, `السجل`) in `src/components/BottomNavBar.tsx`.
-   - Center raised 76px circular teal button (`#006D77`) with white camera icon and 64px+ touch target.
-   - Native mobile touch/CSS ergonomics in `src/index.css` (`user-select: none`, `-webkit-tap-highlight-color: transparent`, `overscroll-behavior: none`, transitions < 250ms, safe area padding `pb-safe`).
-   - Clean Home screen in `src/components/HomeScreen.tsx` with greeting, 2 big cards, and recent scans.
-   - Persistent medical disclaimer in `src/App.tsx`.
-   - All verifiers certified APPROVE and CLEAN (1,021 tests passing).
-
-4. **Milestone M4 (Prescription UI Flow, Unclear Guidance & Medication Usage Card)**:
-   - `src/components/PrescriptionFlow.tsx`: Native camera & gallery triggers with camera mutex lock and 1600px/0.8 compression.
-   - `src/components/PrescriptionResultView.tsx`: Top advisory banner (`'راجع أسماء الأدوية قبل الاعتماد'`), whole-prescription read-aloud button, legible medication cards with doctor's notes box (`'ما كتبه الطبيب'`), and low-confidence amber cards (`'غير واضح، اسأل الصيدلي'`) with zero AI explanation.
-   - `src/components/MedicineDetailsModal.tsx`: 4-card modal dialog backed by `fetchMedicineDetails()` and local storage cache with "أضف لأدويتي" action.
-   - `src/services/myMedicinesStorage.ts`: Local storage persistence for `dalili_my_medicines_v1` with deduplication.
-   - `src/components/UnclearPhotoCard.tsx`: Unified guidance with 3 concrete tips (lighting, framing, steadiness) and large retake button.
-   - `src/components/ResultCards.tsx`: Card 3 `usage_source` badge ("مكتوب على العلبة" vs "الاستخدام الشائع"), non-empty active ingredient usage guarantee, and mandatory hardcoded Arabic disclaimer string: `"هذا الاستخدام الشائع، ويختلف من شخص لآخر ومن حالة لأخرى. اتبع تعليمات طبيبك أو الصيدلي."`.
-   - Gate PASSED with Reviewer M4 approval (1,035 tests passing).
-
-5. **Milestone M5 (Android Versioning, Release Signing, Tests & Cloudflare Worker Verification)**:
-   - `android/app/build.gradle`: Updated to `versionCode 2` and `versionName "1.1"`.
-   - `sign-release.bat`: Added developer reminder before keystore password prompt to ensure version increments before building release APK.
-   - Production build `npm.cmd run build` created clean bundle in `dist/`.
-   - `npx.cmd cap sync android` synchronized web assets to `android/app/src/main/assets/public/` with `@capacitor/camera@6.1.2`.
-   - Cloudflare Worker dry-run succeeded (`wrangler deploy --dry-run` code 0, 31.14 KiB bundle, verified bindings).
-   - Worker benchmark tests demonstrated sub-100ms response times for internal operations across all endpoints (`/health`, `/api/analyze`, `/api/prescription`, `/api/details`).
-   - Gate PASSED with Reviewer M5 approval (1,042 tests passing across 42 files, 0 secrets).
+**Author**: Orchestrator (`47a081ca-fb5a-441e-9b11-4e9961928480`)  
+**Parent Agent**: Parent (`c4436489-dbc3-4aa2-9af5-8cb100353553`)  
+**Date**: 2026-11-03T00:32:00Z  
+**Scope**: Full UI/UX Redesign (Requirements R1 through R6, Features F01 through F50, Milestones M1 through M5)  
+**Status**: COMPLETE (100% Gates Passed, 1,108/1,108 Tests Green, 84/84 Screenshots Certified, Zero Secrets, Safe to Sign & Release)
 
 ---
 
-## 2. Logic Chain
+## 1. Observation & Technical Deliverables
 
-1. **Comprehensive Feature Compliance**:
-   Every requirement from the initial request (R1 through R5) and feature from the Feature Inventory (F01 through F28) has been addressed, implemented, and verified across both client and edge worker tiers.
-2. **Quality & Non-Regression**:
-   The full Vitest test suite runs 1,042 tests across 42 test files with 100% pass rate. All preexisting tests remained green while 500+ new unit, integration, boundary, and challenge tests were added.
-3. **Android Platform Safety**:
-   `versionCode 2` guarantees clean in-place updates on target devices. Camera intent queries in `AndroidManifest.xml` protect against Android 11+ camera crashes.
-4. **Zero-Secret Security**:
-   Automated scans of both source files (`src/`) and production distribution artifacts (`dist/`) confirmed zero leaked API keys, tokens, or private credentials.
+All 5 redesign milestones have been completed and gate-approved under Fast-Track mode:
+
+1. **Milestone M1 (Typography, Readex Pro Font, Dynamic Rem Sizing & Touch Targets)**:
+   - Locally bundled Arabic font Readex Pro WOFF2 (weights 400, 500, 600, 700) in `src/assets/fonts/` with valid binary headers; eliminated external Google Fonts network calls from `index.html`.
+   - Implemented 3 dynamic font size levels ('normal' 16px, 'large' 19px, 'extra-large' 23px) via root `rem` scaling on `document.documentElement.style.fontSize`.
+   - Enforced minimum 48px touch targets (56px in larger font modes) across all interactive elements.
+   - Updated legacy test assertions cleanly; verified 43 suites and 1,056/1,056 tests passing.
+
+2. **Milestone M2 (Dark Mode Tokens, Theming & Android System Bars Synchronization)**:
+   - Designed and applied token-based dark mode palette (`#0E1517` background, `#162124` surface, `#1D2B2F` surface-2, `#E6EEF0` text, `#9FB3B8` muted, `#3DB8C4` primary with dark text for WCAG AAA 7.78:1 contrast).
+   - Injected zero-flash synchronous theme initialization script into `index.html` `<head>`.
+   - Synchronized Android native navigation bar and status bar via `android/app/src/main/res/values-night/styles.xml` and dynamic `<meta name="theme-color">`.
+   - Implemented `SettingsModal.tsx` for accessible theme and font size selection with instant local persistence.
+   - Verified 44 suites and 1,079/1,079 tests passing.
+
+3. **Milestone M3 (Navigation, Compact Top Bar, Center Camera Button & Lucide Icons)**:
+   - Redesigned `BottomNavBar.tsx` into 5 equal-width slots using `grid-cols-5`, 24px Lucide icons (`w-6 h-6`, strokeWidth 2), and 12px labels (`text-xs` with ellipsis truncation), with zero collision at 360px and 320px screen widths.
+   - Built center camera button: 64px circular action (`w-16 h-16 rounded-full`) with vibrant teal gradient (`#0A8F9C` to `#006D77`), 4px notch ring, soft glow shadow, `ScanLine` icon (28px `w-7 h-7`), "صوّر" label, active scale-95 animation, and reinforced synchronous mutex lock (`isCameraActiveRef.current`).
+   - Redesigned compact top bar in `src/App.tsx`: 56px height, 28px logo, 18px title, no subtitle, quick "Aa" font size toggle button, Settings button, and a slim 13-14px advisory banner ("راجع أسماء الأدوية قبل الاعتماد").
+   - Replaced 100% of emojis in `src/` with official `lucide-react` icons (automated scan verified 0 emojis in `src/`).
+   - Verified 45 suites and 1,095/1,095 tests passing.
+
+4. **Milestone M4 (Modern Cards, Result Screens & Sticky Action Padding)**:
+   - Added `pb-36` (144px) scroll container padding to `PrescriptionResultView.tsx`, fully resolving occlusion of the bottom-most items and medical disclaimer banner.
+   - Restyled "تصوير روشتة أخرى" as a compact secondary outline action (`min-h-[48px]`, `border-teal-600`, `text-teal-700`, `RotateCcw` icon).
+   - Upgraded card styling across `PrescriptionResultView.tsx` and `ResultCards.tsx`: 16px radius (`rounded-2xl`), soft shadows (`shadow-sm`/`shadow-md`), clean borders, prominent bold medicine names, color-coded Arabic confidence chips (`واضح` in emerald, `غير مؤكد` in amber, `غير واضح` in amber/red), muted monospace "as written" text, and smooth expandable chevrons (`ChevronDown`/`ChevronUp`).
+   - Redesigned `HomeScreen.tsx`: compact greeting, two clean 120px-tall action cards with Lucide `Pill` and `FileText` icons, and compact recent-scans empty state with `Clock` icon.
+   - Created `SkeletonLoader.tsx` matching final card geometry, sub-200ms screen transitions, and full `prefers-reduced-motion` support.
+   - Verified 46 suites and 1,108/1,108 tests passing.
+
+5. **Milestone M5 (Adaptive Launcher Icons, Splash Assets, Screenshot Suite, Build & Sign-off)**:
+   - Built pure Node.js generator `scripts/generate-app-assets.js` using `node:zlib` and `node:fs` producing adaptive launcher icons across all 5 mipmap densities (`mdpi`, `hdpi`, `xhdpi`, `xxhdpi`, `xxxhdpi`) with Deep Teal (`#006D77`) background and prescription sheet + capsule vector foreground.
+   - Rendered light and dark splash screens in portrait and landscape across all densities, configured in `values/styles.xml` and `values-night/styles.xml` (`@drawable/splash_dark`).
+   - Incremented versions: `android/app/build.gradle` (versionCode 3, versionName "1.2"), `sign-release.bat` line 31, and `package.json` (`"version": "1.2.0"`).
+   - Resolved Windows desktop Chromium 512px minimum window width clamping by implementing `mockWidth` container constraints in `index.html`, `src/App.tsx`, `BottomNavBar.tsx`, and `SettingsModal.tsx`.
+   - Captured and visually verified all 84 screenshots in `screenshots/` across 2 viewports (360x800, 320x640), 2 themes (light, dark), 3 font sizes, and 7 screens with 0 clipping and all 5 bottom nav tabs fully visible in RTL order.
+   - Synchronized Android native assets via `npx.cmd cap sync android` with clean output.
+   - Verified 1,108/1,108 tests passing across 46 test files in 41.15s, and zero secrets detected by `node scripts/verify-secret-scan.js`.
+
+---
+
+## 2. Logic Chain & Verification Evidence
+
+1. **Non-Regression & Full Test Integrity**:
+   - `npx.cmd tsc --noEmit` exits with code 0 (zero errors or warnings).
+   - `npm.cmd test` passes 100% of all 46 test suites and 1,108 unit/integration tests.
+   - All core capabilities, offline diagnostics, camera fallback handlers, prescription parsers, and Cloudflare Worker endpoints remain completely intact.
+2. **Visual & Layout Verification**:
+   - Reviewer M5 Remediation Verification visually audited the 84 captured screenshots:
+     - Full Arabic title "دليلي الدوائي" is visible without truncation.
+     - All 5 bottom navigation tabs (`الرئيسية`, `أدويتي`, `صوّر`, `الروشتة`, `السجل`) are visible and correctly aligned in RTL order on both 360px and 320px viewports.
+     - Center 64px circular camera button is intact and perfectly positioned.
+     - Sticky retake action button and bottom content do not overlap due to `pb-36` padding.
+3. **Android Platform Safety & Secrets**:
+   - `android/app/build.gradle`: `versionCode 3`, `versionName "1.2"`.
+   - Camera permissions and queries in `AndroidManifest.xml` preserved (`@capacitor/camera@6.1.2`).
+   - Keystores (`dalili-release-key.jks`) and `.apk` binaries remain untracked in `.gitignore`.
+   - Secret scan certified 0 secrets in source and repository.
 
 ---
 
 ## 3. Caveats & Deployment Guidance
 
-1. **Interactive APK Signing**:
-   Running `sign-release.bat` requires an interactive Windows terminal to input the keystore password via PowerShell `-AsSecureString`. It is now 100% safe for the user to execute `sign-release.bat`.
-2. **Cloudflare Remote Worker Deploy**:
-   In environments where `CLOUDFLARE_API_TOKEN` is configured or `npx wrangler login` has been executed, running `npx.cmd wrangler deploy` in the `worker/` directory will publish the edge worker live. All code, routes, prompts, and schemas have been verified locally via `--dry-run` and latency benchmark tests.
+1. **Running `sign-release.bat`**:
+   - **It is now 100% safe to run `sign-release.bat`**.
+   - Running `sign-release.bat` must be executed in an interactive Windows command prompt or PowerShell session to enter the keystore password securely.
+2. **Release Artifacts**:
+   - When signed, Gradle will produce `android/app/build/outputs/apk/release/app-release.apk` which `sign-release.bat` signs into `dalili-app-signed-release.apk` (version 1.2, build 3).
 
 ---
 
 ## 4. Conclusion
 
-The production upgrade of "دليلي الدوائي" is complete, tested, and certified. All milestones M1–M5 are marked DONE in `PROJECT.md` and `SCOPE.md`. It is safe and recommended for the user to run `sign-release.bat` to generate the production-ready Android APK (`dalili-app-signed-release.apk`).
+The visual look and UX redesign of "دليلي الدوائي" is 100% complete, verified, and certified. All 5 Milestones (M1–M5) and all 50 features (F01–F50) in `PROJECT.md` have passed gate checks. The application provides a modern, accessible, native Android experience tailored for pharmacists and Arabic-speaking users.
 
 ---
 
-## 5. Verification Commands
-
-To verify the deliverables independently:
+## 5. Key Verification Commands
 
 ```powershell
-# 1. Verify TypeScript Compilation
+# 1. TypeScript compilation check (clean)
 npx.cmd tsc --noEmit
 
-# 2. Verify Full Vitest Suite (1,042 tests)
-npx.cmd vitest run
+# 2. Complete Vitest test suite (1,108 tests pass)
+npm.cmd test
 
-# 3. Verify Zero Secrets in src/ and dist/
-npx.cmd vitest run tests/secretScan.test.ts
-
-# 4. Verify Production Build & Android Asset Sync
-npm.cmd run build
+# 3. Android sync (clean)
 npx.cmd cap sync android
 
-# 5. Verify Android Versioning
-Select-String -Path android/app/build.gradle -Pattern 'versionCode 2', 'versionName "1.1"'
+# 4. Zero secret scan (clean)
+node scripts/verify-secret-scan.js
 
-# 6. Verify Release Signing Script Reminder
-Select-String -Path sign-release.bat -Pattern 'versionCode 2, versionName "1.1"'
-
-# 7. Verify Worker Dry-Run Bundle
-powershell -Command "cd worker; npx.cmd wrangler deploy --dry-run"
+# 5. Asset and screenshot verification
+Test-Path screenshots/*.png
+Test-Path android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
 ```

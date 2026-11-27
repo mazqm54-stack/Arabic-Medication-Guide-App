@@ -1,80 +1,64 @@
-# BRIEFING — 2026-10-29T19:42:00Z
+# BRIEFING — 2026-11-08T01:52:00Z
 
 ## Mission
-Implement client error handling, 30s timeout, image compression with validation, multi-category error states, and interactive retry for Milestone 3 (Requirement R2).
+Scaffold and implement Milestone 3: Flutter Phase 1 Architecture, Assets & Base Shell for Dalili (offline Arabic RTL, assets, launcher icons, splash screen drawables, Android manifest permissions, M3 teal/orange theme, Home shell with central circular camera button, tests).
 
 ## 🔒 My Identity
 - Archetype: worker
 - Roles: implementer, qa, specialist
-- Working directory: c:\Users\PC\Documents\antigravity\fervent-mendel\.agents\teamwork\teamwork_worker_m3_1
-- Original parent: 8a80a925-17f2-4fac-a86b-d712a51f21a6
-- Milestone: Milestone 3 (Requirement R2)
+- Working directory: c:\Users\PC\Documents\antigravity\fervent-mendel\.agents\teamwork\teamwork_worker_m3_1\
+- Original parent: 0f9c5932-3040-456f-a55f-9b5d9b4fcd84
+- Milestone: Milestone 3 - Flutter Phase 1 Architecture, Assets & Base Shell
 
 ## 🔒 Key Constraints
-- Exclusive write ownership:
-  * src/types/index.ts
-  * src/utils/imageProcessor.ts
-  * src/services/geminiVision.ts
-  * src/services/geminiParser.ts
-  * src/components/UnclearPhotoCard.tsx
-  * src/App.tsx
-  * src/test/setup.ts
-  * tests/imageProcessor.test.ts
-  * tests/errorStates.test.tsx
-- DO NOT CHEAT: Genuine implementations only, no hardcoded results or facade implementations.
-- Maintain backwards compatibility: existing challenge tests (e.g. tests/geminiParser.test.ts expecting 'الصورة غير واضحة') must continue to pass.
-- Preserve last captured file in App.tsx state for interactive retry without forcing photo retake.
-- All tests must pass (0 failures), production build must succeed cleanly.
+- Scaffold modern Flutter project at `flutter_app/` using `com.dalili` and `dalili_app`.
+- Bundled offline Arabic TTF font in `assets/fonts/` (copy TTF from assets or project resources; ZERO network font downloads).
+- pubspec.yaml with `http`, `image_picker`, `flutter_image_compress`.
+- Copy launcher icons (`mipmap-*`) and splash screen drawables (`drawable-*`) from `android/app/src/main/res/` into `flutter_app/android/app/src/main/res/`.
+- Configure `flutter_app/android/app/src/main/AndroidManifest.xml` with permissions: INTERNET, CAMERA, READ_EXTERNAL_STORAGE (maxSdkVersion 32), READ_MEDIA_IMAGES.
+- Implement Material 3 Arabic RTL theme (primary teal `#006D77`, warning orange `#E65100`) and Home shell screen with BottomNavigationBar and prominent central circular camera button.
+- Strictly exclude non-Phase-1 features (voice/read-aloud, history, saved lists, settings, font toggles).
+- Write unit & widget tests in `flutter_app/test/` and run `flutter test`.
+- Genuine implementation with no cheating or hardcoding. Write 5-component handoff.md.
 
 ## Current Parent
-- Conversation ID: 8a80a925-17f2-4fac-a86b-d712a51f21a6
-- Updated: not yet
+- Conversation ID: 0f9c5932-3040-456f-a55f-9b5d9b4fcd84
+- Updated: 2026-11-07T20:30:02Z
 
 ## Task Summary
-- **What to build**:
-  1. `src/types/index.ts`: Add `ErrorCategory` and optional `error_category`, `error_code`, `error_detail` to `MedicineAnalysisResult`.
-  2. `src/utils/imageProcessor.ts`: 1024px clamp, white backdrop, JPEG 0.75, header check, length check, 10x10 black/blank grid check.
-  3. `src/services/geminiVision.ts`: 30s AbortController timeout, `AnalysisError` class, propagate Worker `error_code`/`detail`.
-  4. `src/services/geminiParser.ts`: Handle invalid JSON with category/code while preserving backwards-compatible string.
-  5. `src/components/UnclearPhotoCard.tsx` & `src/App.tsx`: 4 distinct friendly Arabic error states, Worker error code badge, interactive retry retaining `lastFile`.
-  6. `src/test/setup.ts`: Canvas 2D mock for jsdom.
-  7. Tests: `tests/imageProcessor.test.ts` & `tests/errorStates.test.tsx`.
-- **Success criteria**:
-  - All tests pass via `npm.cmd test` (16 test files, 314 tests passed, 0 failures).
-  - TypeScript build succeeds via `npm.cmd run build` (Exit code 0, dist/ generated).
-  - Clean handoff and report.
-- **Interface contracts**: c:\Users\PC\Documents\antigravity\fervent-mendel\.agents\teamwork\orchestrator\SCOPE.md
-- **Code layout**: Vite + React + TypeScript in `src/`, Vitest in `tests/`.
+- **What to build**: Complete Flutter project structure in `flutter_app/` with full offline assets, fonts, Android manifests, Material 3 RTL theme, Home shell, and data models.
+- **Success criteria**: Tests pass (`flutter test`), static analysis passes (`flutter analyze` with 0 issues), assets and fonts properly configured, permissions set, pure Phase 1 scope.
+- **Interface contracts**: `c:\Users\PC\Documents\antigravity\fervent-mendel\.agents\teamwork\orchestrator_1\PROJECT.md`
+- **Code layout**: `flutter_app/`
 
 ## Key Decisions Made
-- Use `AnalysisError` extending `Error` to preserve standard `.message` for existing tests while carrying structured error properties.
-- In `geminiParser.ts`, retain `'الصورة غير واضحة'` substring in `raw_error` on JSON parse failure so `tests/geminiParser.test.ts:82` passes.
-- Canvas fill `#FFFFFF` before `drawImage` to prevent transparent PNG/WebP rendering black on Android WebView.
-- Define `defaultGetContext` and `defaultToDataURL` on `HTMLCanvasElement.prototype` in `setup.ts` to ensure stability across `vi.restoreAllMocks()`.
+- Bundled genuine offline Arabic TTF fonts (`Cairo-Regular.ttf` and `Cairo-Bold.ttf`) in `assets/fonts/` with ZERO network font fetching.
+- Configured `flutter_app/android/app/src/main/AndroidManifest.xml` with all 4 required permissions: `INTERNET`, `CAMERA`, `READ_EXTERNAL_STORAGE` (`maxSdkVersion="32"`), `READ_MEDIA_IMAGES`, plus camera feature and intent queries.
+- Replicated launcher icons (`mipmap-*`) and splash screen drawables (`drawable-*`) across all screen densities.
+- Implemented Material 3 Arabic RTL theme with primary teal `#006D77`, warning orange `#E65100`, card styling, and Cairo typography.
+- Implemented clean Material 3 `HomeScreen` with 2 tabs (`علبة دواء` / `روشتة طبية`) and prominent central circular camera action button opening modal sheet.
+- Strictly excluded voice/read-aloud, history, saved lists, settings, and font toggles.
+- Successfully verified with `flutter analyze --no-pub` (0 issues found) and `flutter test` (13/13 tests passed).
 
 ## Artifact Index
-- m3_worker_implementation.md — Worker M3 detailed implementation report
-- handoff.md — Worker M3 5-component handoff report
-- progress.md — Liveness heartbeat and progress tracking
+- `flutter_app/pubspec.yaml` — Flutter project manifest and asset/font declarations
+- `flutter_app/android/app/src/main/AndroidManifest.xml` — Android permissions and camera queries
+- `flutter_app/lib/constants/theme.dart` — Material 3 Arabic RTL theme tokens
+- `flutter_app/lib/widgets/camera_button.dart` — Prominent circular camera button
+- `flutter_app/lib/screens/home_screen.dart` — Base Home shell screen
+- `flutter_app/lib/models/medicine_box.dart` — Data model for `/api/analyze`
+- `flutter_app/lib/models/prescription.dart` — Data model for `/api/prescription`
+- `flutter_app/test/` — Unit & widget test suite
 
 ## Change Tracker
-- **Files modified**:
-  * `src/types/index.ts` — Added `ErrorCategory` and optional error metadata fields.
-  * `src/utils/imageProcessor.ts` — Created with 1024px clamp, white backdrop, JPEG 0.75, header check, length check, and 10x10 black/blank grid verification.
-  * `src/services/geminiVision.ts` — Added 30s AbortController timeout, AnalysisError, and Worker error field extraction.
-  * `src/services/geminiParser.ts` — Handled invalid JSON with error_category and error_code while retaining backwards compatibility.
-  * `src/components/UnclearPhotoCard.tsx` — Implemented 4 distinct Arabic error states, debug badge, and senior accessibility.
-  * `src/App.tsx` — Integrated image processor, preserved `lastFile` in state, and added interactive retry without re-capturing photo.
-  * `src/test/setup.ts` — Added canvas 2D and Image decode mocks for jsdom.
-  * `tests/imageProcessor.test.ts` — 22 comprehensive unit tests for compression, clamping, and validation.
-  * `tests/errorStates.test.tsx` — 10 integration and accessibility tests for error states, debug badge, and interactive retry.
-- **Build status**: Pass (`npm.cmd test`: 16 files, 314 tests; `npm.cmd run build`: 0 errors).
+- **Files modified**: All M3 scaffold and source files in `flutter_app/`
+- **Build status**: `flutter analyze` 0 issues, `flutter test` 13 passed (0 failed)
 - **Pending issues**: None
 
 ## Quality Status
-- **Build/test result**: Pass (314 passed, 0 failed, 16 test files).
-- **Lint status**: 0 violations, clean TypeScript `tsc --noEmit`.
-- **Tests added/modified**: Added 32 new tests across `tests/imageProcessor.test.ts` (22) and `tests/errorStates.test.tsx` (10).
+- **Build/test result**: All 13 tests passed in `flutter test`
+- **Lint status**: 0 errors, 0 warnings in `flutter analyze`
+- **Tests added/modified**: `camera_button_test.dart`, `home_shell_test.dart`, `models_test.dart`, `theme_test.dart`
 
 ## Loaded Skills
-None loaded.
+- None explicitly requested.

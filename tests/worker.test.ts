@@ -466,13 +466,12 @@ describe('Cloudflare Worker (/worker/src/index.ts)', () => {
     expect(GEMINI_RESPONSE_SCHEMA.required).toContain('usage_source');
   });
 
-  it('verifies prescription prompt and schema adhere to the 5 strict rules', () => {
-    expect(PRESCRIPTION_SYSTEM_PROMPT).toContain('Read ONLY what is actually written on the prescription');
-    expect(PRESCRIPTION_SYSTEM_PROMPT).toContain('NEVER guess or invent a medicine name');
-    expect(PRESCRIPTION_SYSTEM_PROMPT).toContain('is_clear=false, set confidence=\'low\', leave items as an empty array []');
+  it('verifies prescription prompt and schema adhere to the strict rules', () => {
+    expect(PRESCRIPTION_SYSTEM_PROMPT).toContain('doctor prescriptions (روشتة طبية)');
+    expect(PRESCRIPTION_SYSTEM_PROMPT).toContain('CONFIDENCE');
     expect(PRESCRIPTION_SYSTEM_PROMPT).toContain('written_instructions');
     expect(PRESCRIPTION_SYSTEM_PROMPT).toContain('short_explanation');
-    expect(PRESCRIPTION_SYSTEM_PROMPT).toContain('Extract a maximum of 10 items');
+    expect(PRESCRIPTION_SYSTEM_PROMPT).toContain('Up to 10 items');
 
     expect(PRESCRIPTION_RESPONSE_SCHEMA.properties.items.items.properties.confidence.enum).toEqual(['high', 'medium', 'low']);
     expect(PRESCRIPTION_RESPONSE_SCHEMA.properties.items.items.required).toContain('line_text_as_written');
@@ -538,7 +537,7 @@ describe('Cloudflare Worker (/worker/src/index.ts)', () => {
     expect(capturedBody.generationConfig.thinkingConfig.thinkingLevel).toBe('MEDIUM');
     expect(capturedBody.generationConfig.mediaResolution).toBe('MEDIA_RESOLUTION_HIGH');
     expect(capturedBody.generationConfig.temperature).toBeUndefined();
-    expect(capturedBody.systemInstruction.parts[0].text).toContain('doctor\'s medical prescription');
+    expect(capturedBody.systemInstruction.parts[0].text).toContain('doctor prescriptions');
 
     const data = await response.json() as any;
     expect(data.is_clear).toBe(true);
@@ -594,7 +593,7 @@ describe('Cloudflare Worker (/worker/src/index.ts)', () => {
     });
 
     expect(response.status).toBe(200);
-    expect(capturedBody.systemInstruction.parts[0].text).toContain('doctor\'s medical prescription');
+    expect(capturedBody.systemInstruction.parts[0].text).toContain('doctor prescriptions');
     const data = await response.json() as any;
     expect(data.is_clear).toBe(true);
     expect(data.items[0].medicine_name_ar).toBe('كونجستال');

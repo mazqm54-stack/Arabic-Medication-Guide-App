@@ -28,6 +28,9 @@ coverage
 .env
 .env.*
 !.env.example
+*.session
+*.session-journal
+telegram_data/
 
 # Android Keystores & Signing
 *.jks

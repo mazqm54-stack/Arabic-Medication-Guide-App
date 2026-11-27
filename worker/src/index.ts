@@ -1253,7 +1253,7 @@ export default {
           (it: any) => it.confidence === 'low' || it.status === 'unclear'
         );
 
-        // LNF helper to match a list of items
+        // LNF helper to match a list of items (Decoupled from confidence)
         const applyLnfMatching = (items: any[]) => {
           const tMatchStart = performance.now();
           let matchedCount = 0;
@@ -1267,8 +1267,9 @@ export default {
               item.active_ingredient
             );
 
-            if (match.matched) {
+            if (match.isExact) {
               matchedCount++;
+              // Rule 2: Directory ONLY enriches on exact match
               if (match.correctedNameEn) {
                 const origLower = (item.medicine_name_en || '').toLowerCase().trim();
                 const corrLower = match.correctedNameEn.toLowerCase().trim();
@@ -1276,12 +1277,11 @@ export default {
                   item.medicine_name_en = match.correctedNameEn;
                 } else if (origLower.startsWith(corrLower + ' ') || origLower.startsWith(corrLower + '-')) {
                   item.medicine_name_en = match.correctedNameEn + (item.medicine_name_en || '').slice(match.correctedNameEn.length);
-                } else {
-                  correctedCount++;
-                  item.medicine_name_en = match.correctedNameEn;
                 }
               }
-              if (match.genericNameEn) item.active_ingredient = match.genericNameEn;
+              if (match.genericNameEn && !item.active_ingredient) {
+                item.active_ingredient = match.genericNameEn;
+              }
               if (match.arabicName && (!item.medicine_name_ar || item.medicine_name_ar === 'غير مؤكد' || item.medicine_name_ar.includes('(محتمل)'))) {
                 item.medicine_name_ar = match.arabicName;
               }
@@ -1289,15 +1289,7 @@ export default {
               item.trade_names = match.libyanBrands;
               item.available_forms = match.forms;
 
-              // Raise confidence: at most ONE level, and only for medium/high (never raise 'low' to 'medium')
-              // If match was found only after stripping form/direction tokens (confidenceAdjustment === 'keep'), do not boost.
-              if (match.confidenceAdjustment === 'boost') {
-                if (item.confidence === 'medium') {
-                  item.confidence = 'high';
-                }
-              }
-
-              // Suggested/unclear handwriting stays suggested (presence in directory verifies drug exists, not reading certainty)
+              // Suggested/unclear handwriting stays suggested
               if (item.status === 'suggested' || item.status === 'unclear') {
                 item.status = 'suggested';
                 item.is_confirmed = false;
@@ -1305,23 +1297,38 @@ export default {
                   item.warning_note = 'محتمل، غير مؤكد - اسأل الصيدلي';
                 }
               }
+            } else if (match.nameReplaced && match.correctedNameEn) {
+              // Rule 3: Name replacement allowed ONLY if edit distance is 1, len >= 6, same first letter, and exactly 1 candidate
+              correctedCount++;
+              const origLower = (item.medicine_name_en || '').toLowerCase().trim();
+              const corrLower = match.correctedNameEn.toLowerCase().trim();
+              if (origLower === corrLower) {
+                item.medicine_name_en = match.correctedNameEn;
+              } else if (origLower.startsWith(corrLower + ' ') || origLower.startsWith(corrLower + '-')) {
+                item.medicine_name_en = match.correctedNameEn + (item.medicine_name_en || '').slice(match.correctedNameEn.length);
+              } else {
+                item.medicine_name_en = match.correctedNameEn;
+              }
             } else {
               notFoundCount++;
-              if (match.isMalformed || item.status === 'unclear') {
-                item.status = 'unclear';
-                item.confidence = 'low';
-                item.is_confirmed = false;
-                if (!item.warning_note) {
-                  item.warning_note = 'غير واضح، اسأل الصيدلي';
-                }
-              } else {
-                if (item.confidence === 'high') {
-                  item.confidence = 'medium';
-                } else if (item.confidence === 'medium') {
-                  item.confidence = 'low';
-                }
+              // If candidate exists but was not replaced, attach as hint only
+              if (match.candidateHint && (!item.suggested_medicines || item.suggested_medicines.length === 0)) {
+                item.suggested_medicines = [{ name_en: match.candidateHint, confidence: 'low' }];
               }
             }
+
+            // Rule 4: A name not found in the directory must NOT be demoted and must NOT become "unclear"
+            // unless Gemini itself said unclear. Remove "malformed" shortcut unless the name has fewer than 3 letters.
+            if (match.isMalformed || item.status === 'unclear') {
+              item.status = 'unclear';
+              item.confidence = 'low';
+              item.is_confirmed = false;
+              if (!item.warning_note) {
+                item.warning_note = 'غير واضح، اسأل الصيدلي';
+              }
+            }
+            // Rule 1: The matcher must NEVER raise or lower confidence. Confidence comes only from Gemini's reading.
+
             return item;
           });
 

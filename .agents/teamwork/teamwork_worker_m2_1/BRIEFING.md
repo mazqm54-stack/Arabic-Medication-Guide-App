@@ -1,7 +1,7 @@
-# BRIEFING — 2026-10-29T20:15:00Z
+# BRIEFING — 2026-11-07T18:36:00Z
 
 ## Mission
-Implement native camera integration and Android setup for Milestone 2 (Requirement R1).
+Enhance Cloudflare Worker prescription analysis prompt (`PRESCRIPTION_SYSTEM_PROMPT`) and schema (`PRESCRIPTION_RESPONSE_SCHEMA`) to implement two-stage clinical condition deduction, visible letter extraction, up to 2 suggestions with confidence ratings, strict dosage omission for suggestions, unclear fallback, and deployment verification for Milestone 2 (Requirement R2).
 
 ## 🔒 My Identity
 - Archetype: worker
@@ -9,6 +9,8 @@ Implement native camera integration and Android setup for Milestone 2 (Requireme
 - Working directory: c:\Users\PC\Documents\antigravity\fervent-mendel\.agents\teamwork\teamwork_worker_m2_1
 - Original parent: 8a80a925-17f2-4fac-a86b-d712a51f21a6
 - Milestone: Milestone 2: Native Camera Integration & Android Setup (Requirement R1)
+- Current parent: 0f9c5932-3040-456f-a55f-9b5d9b4fcd84
+- Current Milestone: Milestone 2: Cloudflare Worker Prescription Prompt Enhancement & Deployment (Requirement R2)
 
 ## 🔒 Key Constraints
 - Exclusive write ownership:
@@ -24,45 +26,57 @@ Implement native camera integration and Android setup for Milestone 2 (Requireme
 - Remove <input type="file"> entirely.
 - Runtime permissions checking & Arabic friendly prompt/alert on denial; clean cancelation handling without crash.
 - cap sync android must pass cleanly.
+- Current write ownership for M2 (Requirement R2):
+  - worker/src/index.ts
+  - worker/wrangler.toml
+  - test-prescription.ps1
+  - worker test suites in tests/ (e.g. tests/worker.test.ts, tests/worker.challenge2.test.ts, tests/worker.challenge2_m1.test.ts, tests/worker.prescription_enhancement.test.ts)
+- Strictly DO NOT modify src/ or flutter_app/.
+- Do NOT create new endpoints in worker/src/index.ts.
+- Up to 2 suggestions per unclear handwritten line, marked "possible, not confirmed" (محتمل، غير مؤكد).
+- Omit all dosage instructions for suggested medicines and instruct user to consult pharmacist.
+- Return status "unclear" when no plausible match exists.
+- Ensure backward compatibility for required prescription item fields.
 
 ## Current Parent
-- Conversation ID: 8a80a925-17f2-4fac-a86b-d712a51f21a6
-- Updated: 2026-10-29T20:15:00Z
+- Conversation ID: 0f9c5932-3040-456f-a55f-9b5d9b4fcd84
+- Updated: 2026-11-07T18:36:00Z
 
 ## Task Summary
-- **What to build**: Native camera service with @capacitor/camera, updated CameraCapture UI with dedicated camera button and separate gallery button, AndroidManifest.xml camera permissions/features, cap sync android, Vitest mocks & tests update.
-- **Success criteria**: @capacitor/camera installed & synced, native camera service implemented with permission check/request and cancelation handling, UI cleanly separated, cap sync passes, tests pass.
-- **Interface contracts**: SCOPE.md, survey_camera.md
-- **Code layout**: src/services/nativeCamera.ts, src/components/CameraCapture.tsx, android/app/src/main/AndroidManifest.xml
+- **What to build**: Updated `PRESCRIPTION_SYSTEM_PROMPT` with clinical condition reasoning & handwriting suggestions; updated `PRESCRIPTION_RESPONSE_SCHEMA` with `is_confirmed`, `status`, `visible_letters`, `suggested_medicines`, `deduced_condition`, `warning_note`; defensive worker normalization; worker unit & contract Vitest tests; updated `test-prescription.ps1` verification script.
+- **Success criteria**: All Vitest test suites pass 100% (1204/1204 tests pass), wrangler deploy dry-run bundles cleanly without error (36.69 KiB upload), test-prescription.ps1 verifies the flow cleanly.
+- **Interface contracts**: PROJECT.md § Interface Contracts (Prescription Analysis `POST /api/prescription`), SCOPE.md.
+- **Code layout**: `worker/src/index.ts`, `worker/wrangler.toml`, `test-prescription.ps1`, `tests/worker.*`.
 
 ## Key Decisions Made
-- `src/services/nativeCamera.ts`: Returns `NativePhotoFile` (standard `File` with attached `base64Data`, `format: 'jpeg'`, `width`, `height`, `dataUrl`), fully preserving compatibility with existing `onImageSelected(file: File)` and `CaptureResult`.
-- Removed all `<input type="file">` elements from `CameraCapture.tsx`.
-- Graceful user cancelation handling: swallows dismiss events (`/cancelled|canceled|no image picked|user cancelled/i`) returning `null` without throwing errors.
-- Added accessible Arabic alert banner for permission denial and hardware errors.
-- Synchronized Android configuration via `npx cap sync android` with `@capacitor/camera@8.2.6`.
+- `PRESCRIPTION_SYSTEM_PROMPT`: Enhanced with 2-stage clinical reasoning: legible first, condition deduction from confirmed medicines, visible letter matching, max 2 suggestions, strict dosage omission, pharmacist consultation mandate, unclear fallback.
+- `PRESCRIPTION_RESPONSE_SCHEMA`: Extended with `deduced_condition` at root and item schema with `is_confirmed` (boolean), `status` (enum `confirmed`|`suggested`|`unclear`), `visible_letters` (string), `suggested_medicines` (array of name_ar, name_en, confidence), `warning_note` (string), while preserving all 7 existing required fields for backward compatibility.
+- Response normalization: `worker/src/index.ts` defensively ensures every prescription item has complete schema fields and strips any dosage from suggested items.
+- Verification script `test-prescription.ps1`: Parameterized with `-WorkerUrl`, `-Mode` (`worker`, `direct`, `fixture`), non-interactive key lookup via `$env:GEMINI_API_KEY`, UTF-8 BOM encoding for PowerShell 5.1 compatibility, and self-contained sample fixtures.
 
 ## Artifact Index
 - DISPATCH.md — Assignment instructions
 - progress.md — Liveness & execution progress log
-- m2_camera_implementation.md — Detailed Milestone 2 implementation report
-- handoff.md — Comprehensive 5-component hard handoff report
+- BRIEFING.md — Persistent situational awareness memory
+- handoff.md — 5-component hard handoff report
 
 ## Change Tracker
 - **Files modified**:
-  - `package.json`: Added `@capacitor/camera` dependency
-  - `src/services/nativeCamera.ts`: Created native camera service
-  - `src/components/CameraCapture.tsx`: Updated camera UI to use native APIs without file inputs
-  - `src/test/setup.ts`: Added `@capacitor/camera` and `window.alert` mocks
-  - `tests/accessibility.test.tsx`: Updated accessibility tests to verify native buttons
-  - `android/app/src/main/AndroidManifest.xml`: Verified camera permission and feature flags
-- **Build status**: PASS (`tsc --noEmit && vite build` in 13.14s)
+  - `worker/src/index.ts`: Enhanced prompt rules, schema, and normalization
+  - `test-prescription.ps1`: Parameterized verification script with contract validator
+  - `tests/worker.challenge2.test.ts`: Updated schema required assertions for M2
+  - `tests/worker.challenge2_m1.test.ts`: Updated schema required assertions for M2
+  - `tests/worker.prescription_enhancement.test.ts`: Created comprehensive R2 validation suite (13 tests)
+  - `tests/e2e/tier1_features/worker_prescription_phase1.test.ts`: Cleaned unused imports
+  - `tests/e2e/tier2_boundaries/worker_prescription_phase1_boundary.test.ts`: Cleaned unused imports
+  - `tests/e2e/tier3_combinations/worker_prescription_phase1_combinations.test.ts`: Cleaned unused imports
+- **Build status**: PASS (`tsc --noEmit` clean, `wrangler deploy --dry-run` clean exit code 0)
 - **Pending issues**: None
 
 ## Quality Status
-- **Build/test result**: PASS (182/182 tests across 12 test files passed)
-- **Lint status**: Zero lint/type errors
-- **Tests added/modified**: 8 tests in `tests/accessibility.test.tsx` verifying native camera buttons, no file inputs, permissions, cancelation, and touch targets
+- **Build/test result**: PASS (1204/1204 tests pass across 51 test files)
+- **Lint status**: Zero lint/type errors (`tsc --noEmit` passed cleanly)
+- **Tests added/modified**: 13 new unit tests in `tests/worker.prescription_enhancement.test.ts`
 
 ## Loaded Skills
 None

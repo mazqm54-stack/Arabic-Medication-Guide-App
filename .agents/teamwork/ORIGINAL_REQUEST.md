@@ -1,78 +1,83 @@
 # Original User Request
 
-## Approved Task Prompt — 2026-11-01T20:57:17Z
+## Approved Task Prompt — 2026-11-07T16:36:07Z
 
-Use fast-track mode: one reviewer per milestone, one final secret scan at the end, and do not add large numbers of extra tests. Send one short status message when each milestone ends, and clearly state when it is safe to run sign-release.bat. Redesign the visual look and UX of the Arabic app "دليلي الدوائي" to feel like a modern native Android app for pharmacists and the general public. This is a visual and UX production update to the existing app while keeping all existing features, behaviors, logic, services, Worker, and tests intact.
+Rebuild the Arabic medication guide Android app "دليلي الدوائي" (My Medication Guide) in Flutter, delivering a minimal Phase 1 app (camera/gallery photo capture, medicine box analysis, prescription analysis with smart handwriting reasoning), reusing the existing Cloudflare Worker backend and app identity assets, setting up the local Flutter SDK, and compiling a debug APK. Use all available skills whenever they help.
 
+Working directory: c:\Users\PC\Documents\antigravity\fervent-mendel
 Integrity mode: development
 
 ## Requirements
 
-### R1. Layout and Navigation Fixes
-- Fix the sticky button "تصوير روشتة أخرى" on the prescription result screen so it does not overlap content or the "استمع للروشتة" button: ensure the scroll area has adequate bottom padding (including navigation bar and safe area) so the last item is fully reachable, and style the button as a compact secondary action.
-- Fix bottom navigation label collisions ("الروشتة" and "السجل", "الرئيسية" and "أدويتي") using 5 equal-width slots, 24px icons, 12px labels (never above 14px), single line with ellipsis, verifying zero overlap at 360px and 320px viewport widths.
-- Replace all button emojis (🔍 🔄 📷) with a consistent locally bundled line-icon set (such as Lucide icons) with uniform stroke width.
-- Implement a compact top bar with a small logo, app name (~18px), no long subtitle, a small "Aa" icon button replacing the large font-size card, and a slim one-line banner (13-14px, info icon) for "راجع أسماء الأدوية قبل الاعتماد".
+### R1. Flutter Toolchain Setup
+Configure the unzipped Flutter SDK at `C:\flutter`:
+- Add Flutter to the system PATH.
+- Run `flutter doctor` and resolve all Android SDK dependencies and license requirements.
+- Document any manual steps clearly if user intervention is required.
 
-### R2. Modern Visual Styling, Cards, and Home Screen
-- Apply a clean, modern aesthetic retaining brand teal #006D77, clean neutral backgrounds, white cards with 16px radius, soft shadows, consistent 8px spacing grid, one accent color, and subtle teal gradient only on primary elements.
-- Implement compact result cards: prescription medicine items with prominent medicine name, confidence chip, the "as written" line in small muted text, and a chevron to expand details.
-- Provide skeleton loaders during analysis, screen transitions under 200ms, light haptics, and respect reduced-motion settings.
-- Bundle the modern Arabic font "Readex Pro" locally and remove the old font if no longer used. Zero network font requests.
-- Redesign the Home screen with a compact greeting, two clean action cards (علبة دواء / روشتة) with icons, and a compact recent-scans list without large empty areas.
-- Center camera button: visual-only update (64px circle, teal gradient #0A8F9C to #006D77, 4px ring matching nav bar background for notch effect, soft glow shadow, white scan-style line-icon inside corner brackets, small "صوّر" label below, scale 0.95 press animation and haptic, functional in light and dark mode, retaining existing tap action exactly).
+### R2. Cloudflare Worker Prescription Prompt Enhancement & Deployment
+Update the existing prescription prompt in the Cloudflare Worker (`worker/src/index.ts`) without creating new endpoints:
+- Read all legible medicines first.
+- For unclear handwritten medicines: extract visible letters and use confirmed medicines in the prescription as clinical context to deduce the condition (e.g. infection, hypertension, diabetes, pain).
+- Suggest up to two potential medicines matching visible letters and condition context.
+- Mark suggestions clearly as "possible, not confirmed" with confidence ratings (high / medium / low).
+- Never provide dosages for suggested medicines, and instruct the user to consult a pharmacist.
+- Return "unclear" if no plausible match exists, never presenting guesses as confirmed medicines.
+- Deploy the updated worker to Cloudflare and verify the live endpoint using `test-prescription.ps1`.
 
-### R3. Dynamic Font Sizing and Touch Targets
-- Support three selectable font size levels: "عادي" (default, base body 16px), "كبير" (base body 19px), and "كبير جداً" (base body 23px), accessible in Settings, via the top-bar "Aa" button, and on the first-launch choice screen (if present).
-- Scale all typography and layouts via root font-size (rem units) so layouts do not break when font size changes.
-- Ensure minimum touch target size of 48px (56px in the two larger font size levels). Update old tests expecting 64px/20px to the new rules without weakening unrelated tests.
+### R3. Flutter Application (Phase 1)
+Create a new Flutter project in `c:\Users\PC\Documents\antigravity\fervent-mendel\flutter_app\` implementing ONLY Phase 1:
+- Fresh, modern Material 3 design from scratch with minimal interface text: do NOT replicate the old React/Capacitor UI.
+- Native Arabic RTL layout, bundled local Arabic font (no network download), primary teal color `#006D77`.
+- Bottom navigation bar with a prominent central circular camera button.
+- Configure all necessary Android permissions correctly in `AndroidManifest.xml` (camera, gallery/media storage access, and internet access).
+- Camera and gallery image capture and selection, compressing images before upload to save data and bandwidth.
+- Medicine box reading: submit image to `/api/analyze` and display results in clean structured cards.
+- Prescription reading: submit image to `/api/prescription` and display each medicine in its own card. Suggested/unclear medicines must be highlighted in orange with a warning label to distinguish them from confirmed medicines.
+- Clear loading and error states; if a photo is unclear, display friendly Arabic guidance prompting retakes with better lighting.
+- Reuse existing Android app icon and splash screen assets from `android/app/src/main/res/`.
+- Strictly exclude non-Phase-1 features (voice/read-aloud, history, saved medicine lists, settings, font size toggles).
 
-### R4. Dark Mode and System Theming
-- Provide theme options in Settings: "تلقائي" (follows system, default), "فاتح" (light), and "داكن" (dark), persisted locally with zero flash of incorrect theme on startup.
-- Implement a token-based dark palette meeting at least 4.5:1 text contrast ratio (background #0E1517, surface #162124, surface-2 #1D2B2F, text #E6EEF0, muted text #9FB3B8, primary #3DB8C4, warning box background #3A2E12 with text #F5D58A). Ensure confidence chips, the amber "غير واضح، اسأل الصيدلي" card, borders, bottom nav, and status bar render properly in dark mode.
-- Synchronize Android status bar and navigation bar colors with the active theme.
-
-### R5. Launcher Icons and App Assets
-- Create an adaptive Android app launcher icon (teal #006D77 background, clean white prescription sheet with capsule symbol, clear and recognizable at small sizes) and matching splash screens (light and dark).
-- Generate all required Android asset sizes (e.g. using @capacitor/assets with 1024x1024 source or equivalent script).
-- Ensure all in-app icons use the single locally bundled line-icon set with consistent stroke width.
-
-### R6. Hard Constraints and Process Guardrails
-- Work strictly as an update to the existing codebase in the current project repository; do not rebuild from scratch, do not recreate the project, and do not replace or rewrite existing logic, services, Worker, or tests.
-- A git commit named "before-ui-redesign" (commit 4031ce9) has already been created as a restore point; ensure keystore and password files remain strictly ignored in .gitignore.
-- Never replace a real plugin with a stub or fake file. If something fails to build, report the exact error instead of working around it.
-- Do not touch the Worker, API logic, or camera/gallery logic. Keep @capacitor/camera@6.1.2 and AndroidManifest.xml <queries>. Do not replace the native camera with a custom in-app camera; only change button appearance.
-- Strictly maintain Arabic RTL throughout.
-- Keep medical disclaimers visible on result screens.
-- Zero secrets in client code.
-- Use npx.cmd / npm.cmd for all commands.
-- Process guardrails: Use fast-track mode: one reviewer per milestone, one final secret scan at the end, and do not add large numbers of extra tests. Send one short status message when each milestone ends, and clearly state when it is safe to run sign-release.bat.
+### R4. Debug APK Build and Delivery
+Compile a working debug Android APK (`flutter build apk --debug`) and provide clear, step-by-step instructions for installing and running it on an Android device.
 
 ## Acceptance Criteria
 
-### Visual and Layout Verification
-- [ ] Sticky button "تصوير روشتة أخرى" on prescription result screen does not overlap "استمع للروشتة" or any content; scroll area bottom padding allows the last item to be fully reachable.
-- [ ] Bottom navigation displays 5 equal-width slots with 24px icons and labels <= 14px on a single line with ellipsis; zero label collision or clipping at 360px and 320px viewport widths.
-- [ ] All button emojis (🔍 🔄 📷) replaced with consistent locally bundled line-icons.
-- [ ] Top bar is compact (~18px title, small logo, no long subtitle), large font-size card replaced with small "Aa" button, and reminder banner is a slim one-line info banner (13-14px).
-- [ ] Result screens render compact medicine cards with confidence chip, muted "as written" line, and expandable chevron.
-- [ ] Home screen displays compact greeting, two action cards with icons, and compact recent-scans list without large empty space.
-- [ ] Center camera button is a 64px circle with teal gradient, notch-effect ring, scan-style line-icon, "صوّر" label, press animation, and unchanged tap behavior.
+### Toolchain & Environment
+- [ ] `flutter doctor` runs cleanly with Android toolchain configured and licenses accepted.
+- [ ] Flutter executable at `C:\flutter` is accessible via PATH.
 
-### Typography, Accessibility, and Theming
-- [ ] Arabic font Readex Pro bundled locally with zero network font requests; unused font files removed.
-- [ ] Font size switcher supports "عادي" (16px), "كبير" (19px), "كبير جداً" (23px) via root rem scaling without breaking layouts.
-- [ ] Minimum touch targets are at least 48px in default size and 56px in larger sizes. Existing tests updated to match without weakening unrelated checks.
-- [ ] Dark mode switchable ("تلقائي", "فاتح", "داكن") and persisted locally with zero startup flash; all screens, chips, and warning boxes meet 4.5:1 text contrast.
-- [ ] Android status bar and navigation bar match active theme colors.
+### Worker Backend
+- [ ] `worker/src/index.ts` contains the updated prescription prompt enforcing contextual reasoning, up to two suggestions, confidence ratings, and dosage omissions for suggestions.
+- [ ] Prescription analysis endpoint distinguishes confirmed medicines from suggested ones.
+- [ ] Updated Cloudflare Worker is deployed to Cloudflare and live endpoints pass verification via `test-prescription.ps1`.
 
-### Assets, Build, and Process
-- [ ] Adaptive launcher icon and splash screens (light and dark) generated across all Android asset densities.
-- [ ] Screenshots captured in browser at 360x800 and 320x640 in light and dark modes across all 3 font sizes for: home, medicine result, prescription result (with low-confidence item), unclear-photo, my medicines, history, settings, confirming zero clipping or overlapping.
-- [ ] Restore point commit "before-ui-redesign" intact and keystore/password files remain untracked in .gitignore.
-- [ ] No real plugins replaced with stubs or fake files.
-- [ ] All test suites pass without adding large numbers of unnecessary extra tests.
-- [ ] Final secret scan passes at the end with zero secrets found.
-- [ ] Version code and version name bumped.
-- [ ] Build succeeds and `npx.cmd cap sync android` completes without errors.
-- [ ] Short status message sent when each milestone ends, and explicit confirmation provided when it is safe to run `sign-release.bat`.
+### Flutter Application
+- [ ] Flutter project is created in `flutter_app/`.
+- [ ] `AndroidManifest.xml` configures camera, media/storage, and internet permissions.
+- [ ] UI presents a fresh Material 3 design with minimal text, Arabic RTL layout, bundled local Arabic font, `#006D77` teal theme, custom app icon, and splash screen, without replicating the legacy React/Capacitor layout.
+- [ ] Camera and gallery pickers capture/select images, applying client-side image compression before upload.
+- [ ] Submitting a medicine box photo to `/api/analyze` renders response data in cards.
+- [ ] Submitting a prescription photo to `/api/prescription` displays confirmed medicines and highlights suggested medicines in orange with warning indicators.
+- [ ] Loading indicators and friendly Arabic error/retake messages are displayed when image quality is inadequate.
+- [ ] Voice/read-aloud, history, saved lists, and settings are omitted.
+
+### Deliverables
+- [ ] Debug APK is successfully built (`flutter build apk --debug`).
+- [ ] Clear step-by-step instructions for installing the APK on an Android device are documented.
+
+## Verification Resources
+- Existing test scripts (`test-prescription.ps1`) and sample assets in the repository can be used for initial testing; user will provide additional sample test images later.
+
+## Follow-up — 2026-11-07T20:23:27Z
+
+User requested: "اكمل العمل" (Continue the work). A server restart occurred; please resume execution immediately across active milestones (M1 toolchain setup/remediation and M3 Flutter app development in flutter_app/). Please check current status and continue work toward completing Phase 1 and generating the debug APK.
+
+
+## Follow-up — 2026-11-08T02:21:31Z
+
+User requested: "اكمل مشروع" (Continue the project). The quota reset period has passed and the server has restarted. Please resume execution immediately: check current progress on Milestone 3 review / Milestone 4 implementation (connecting camera, image compression, API calls, and result cards) and Milestone 5 (building the debug APK). Proceed with the workflow.
+
+## Follow-up — 2026-11-08T14:02:24Z
+
+User requested: "اكمل" (Continue). A server restart occurred; please resume execution immediately: check current status of Milestone 5 gate review / Victory Audit, and deliver the final project completion handoff.

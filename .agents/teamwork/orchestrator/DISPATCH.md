@@ -245,3 +245,15 @@ Integrity mode: development
 - [ ] Version code and version name bumped.
 - [ ] Build succeeds and `npx.cmd cap sync android` completes without errors.
 - [ ] Short status message sent when each milestone ends, and explicit confirmation provided when it is safe to run `sign-release.bat`.
+
+
+## 2026-11-02T19:27:09Z
+[Message from Parent c4436489-dbc3-4aa2-9af5-8cb100353553]:
+**Priority Instruction**: The user has returned and explicitly requested "اكمل لان" (Continue now). Milestone 4 is complete and gate-approved. Proceed with Milestone 5 immediately:
+1. Generate Android adaptive launcher icons and light/dark splash screens across all densities.
+2. Bump versions in `android/app/build.gradle` (`versionCode 3`, `versionName "1.2"`), `sign-release.bat`, and `package.json`.
+3. Run `npx.cmd cap sync android`.
+4. Capture complete screenshot matrix (360x800 & 320x640, light/dark, 3 font sizes across 7 screens).
+5. Run full test suite (`npm.cmd test`), type check, and final secret scan.
+6. Conduct fast-track review (Reviewer M5) and submit completion report so independent victory audit can be triggered.
+Reminder: Clearly state when `sign-release.bat` is safe to run.
